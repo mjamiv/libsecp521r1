@@ -26,3 +26,10 @@ with top 7 bits masked (`h[0] &= 0x01`) and strict rejection if `0` or `>= n`
   untrusted data (returning `0` on corruption rather than aborting) and scrubs all
   secret intermediates (`scan_key_scalar`, `shared_secret`, per-iteration tweaks and
   label buffers) via `secp256k1_memclear_explicit`.
+- **Constant-time scope (upstream parity):** Computing the ECDH shared secret
+  (`p521_sp_create_shared_secret`) runs in constant time in `scan_key66` / sender
+  secret keys via `secp256k1_ecmult_const` and constant-time `ge_set_gej`. Matching
+  upstream `libsecp256k1`'s Silent Payments module, the per-output tweak scalar `t_k`
+  is explicitly declassified before `eckey_pubkey_tweak_add` (variable-time `ecmult`)
+  because matching outputs are already branched on by the scanner; deployments that
+  require hiding `t_k` from a local timing observer should treat scanning as sensitive.

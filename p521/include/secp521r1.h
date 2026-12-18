@@ -7,6 +7,15 @@ extern "C" {
 
 #include <stddef.h>
 
+/* API conventions (matching upstream libsecp256k1):
+ * - All pointer arguments MUST be non-NULL unless explicitly documented otherwise.
+ * - Functions take the context first, followed by output arguments, then input/output
+ *   arguments, then input arguments.
+ * - Opaque data structures (secp521r1_pubkey, secp521r1_ecdsa_signature, etc.) are
+ *   guaranteed not to contain pointers and may be copied or serialized via the
+ *   dedicated parse/serialize APIs (not raw memcpy across versions/architectures).
+ * - All public functions are co-includable and co-linkable with libsecp256k1. */
+
 /* Visibility and compiler attribute macros (co-includable with secp256k1.h). */
 #if !defined(SECP521R1_GNUC_PREREQ)
 # if defined(__GNUC__)&&defined(__GNUC_MINOR__)
@@ -209,6 +218,21 @@ SECP521R1_API int secp521r1_ecdsa_signature_serialize_compact(
     const secp521r1_ecdsa_signature *sig
 ) SECP521R1_ARG_NONNULL(1) SECP521R1_ARG_NONNULL(2) SECP521R1_ARG_NONNULL(3);
 
+/* Verify a NIST P-521 ECDSA signature.
+ *
+ * Returns: 1: correct signature
+ *          0: incorrect or unparseable signature
+ * Args:    ctx:       pointer to a context object
+ * In:      sig:       the signature being verified
+ *          msghash64: the 64-byte message hash (e.g., SHA-512) being verified.
+ *                     The verifier MUST hash the message before calling this
+ *                     function; passing unhashed data allows forgery.
+ *          pubkey:    pointer to an initialized public key to verify with
+ *
+ * To avoid accepting malleable signatures, ONLY ECDSA signatures in lower-S
+ * form (s <= (n - 1) / 2) are accepted. Use secp521r1_ecdsa_signature_normalize
+ * to convert arbitrary-S signatures (e.g., from third-party P-521 signers)
+ * into lower-S form before verification if required. */
 SECP521R1_API SECP521R1_WARN_UNUSED_RESULT int secp521r1_ecdsa_verify(
     const secp521r1_context *ctx,
     const secp521r1_ecdsa_signature *sig,
@@ -216,15 +240,36 @@ SECP521R1_API SECP521R1_WARN_UNUSED_RESULT int secp521r1_ecdsa_verify(
     const secp521r1_pubkey *pubkey
 ) SECP521R1_ARG_NONNULL(1) SECP521R1_ARG_NONNULL(2) SECP521R1_ARG_NONNULL(3) SECP521R1_ARG_NONNULL(4);
 
+/* Convert a signature to normalized lower-S form.
+ *
+ * Returns: 1 if sigin was not normalized (high-S), 0 if it already was.
+ * Args:    ctx:    pointer to a context object
+ * Out:     sigout: pointer to a signature to fill with the normalized form,
+ *                  or NULL to only test whether sigin is normalized.
+ * In:      sigin:  pointer to a signature to check/normalize (may alias sigout). */
 SECP521R1_API int secp521r1_ecdsa_signature_normalize(
     const secp521r1_context *ctx,
     secp521r1_ecdsa_signature *sigout,
     const secp521r1_ecdsa_signature *sigin
 ) SECP521R1_ARG_NONNULL(1) SECP521R1_ARG_NONNULL(3);
 
+/* Default deterministic nonce generator: RFC 6979 with HMAC-SHA-512. */
 SECP521R1_API extern const secp521r1_nonce_function secp521r1_nonce_function_rfc6979;
 SECP521R1_API extern const secp521r1_nonce_function secp521r1_nonce_function_default;
 
+/* Create a NIST P-521 ECDSA signature in lower-S form.
+ *
+ * Returns: 1: signature created
+ *          0: the nonce generation function failed, or the secret key was invalid
+ * Args:    ctx:       pointer to a context object
+ * Out:     sig:       pointer to an array where the signature will be placed
+ * In:      msghash64: the 64-byte message hash being signed (callers MUST hash
+ *                     the message before signing)
+ *          seckey66:  pointer to a 66-byte secret key (1 <= sk < n)
+ *          noncefp:   pointer to a nonce generation function. If NULL,
+ *                     secp521r1_nonce_function_default (RFC 6979 HMAC-SHA-512) is used.
+ *          ndata:     pointer to arbitrary data passed to noncefp (may be NULL;
+ *                     for default RFC 6979, optional 32-byte extra entropy). */
 SECP521R1_API SECP521R1_WARN_UNUSED_RESULT int secp521r1_ecdsa_sign(
     const secp521r1_context *ctx,
     secp521r1_ecdsa_signature *sig,

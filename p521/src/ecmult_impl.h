@@ -467,7 +467,10 @@ static void p521_ecmult_verify_antipa(secp256k1_gej *r,
     }
 }
 
-/* Strauss multi-scalar multiplication over scratch space (with zero-scratch fallback). */
+/* Batch Strauss multi-scalar multiplication in fixed 8-point stack chunks.
+ * Note: scratch is accepted for upstream API parity and currently unused;
+ * each chunk uses ~45 KB of stack (pre[8][16] + wnafs[8][522]), so callers
+ * on severely constrained (< 64 KB) thread stacks should size stacks accordingly. */
 static int secp256k1_ecmult_multi_var(const secp256k1_callback *error_callback, secp256k1_scratch *scratch, secp256k1_gej *r, const secp256k1_scalar *inp_g_sc, secp256k1_ecmult_multi_callback cb, void *cbdata, size_t n) {
     size_t i;
     secp256k1_gej acc;

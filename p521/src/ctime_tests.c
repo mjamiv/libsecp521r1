@@ -270,6 +270,13 @@ static void run_api_ctime_tests(secp521r1_context *ctx) {
 
     {
         secp521r1_keypair kp_t = kp;
+        unsigned char sk_out[66];
+        SECP256K1_CHECKMEM_UNDEFINE(&kp_t, sizeof(kp_t));
+        ret = secp521r1_keypair_sec(ctx, sk_out, &kp_t);
+        SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
+        SECP256K1_CHECKMEM_DEFINE(sk_out, sizeof(sk_out));
+        CHECK(ret == 1);
+
         SECP256K1_CHECKMEM_UNDEFINE(tweak, sizeof(tweak));
         ret = secp521r1_keypair_tweak_add(ctx, &kp_t, tweak);
         SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
@@ -418,6 +425,17 @@ static void run_api_ctime_tests(secp521r1_context *ctx) {
         SECP256K1_CHECKMEM_DEFINE(sh_a, 32);
         SECP256K1_CHECKMEM_DEFINE(key, 66);
         CHECK(ret == 1);
+
+        {
+            unsigned char prefix64[64];
+            memset(prefix64, 0x5c, sizeof(prefix64));
+            SECP256K1_CHECKMEM_UNDEFINE(key, 66);
+            ret = secp521r1_ellsq_xdh(ctx, sh_a, ell_a, ell_b, key, 1, secp521r1_ellsq_xdh_hash_function_prefix, prefix64);
+            SECP256K1_CHECKMEM_DEFINE(&ret, sizeof(ret));
+            SECP256K1_CHECKMEM_DEFINE(sh_a, 32);
+            SECP256K1_CHECKMEM_DEFINE(key, 66);
+            CHECK(ret == 1);
+        }
 
         /* 10. Invalid-secret constant-time rejection paths (0, exact n, 0xff^66). */
         {

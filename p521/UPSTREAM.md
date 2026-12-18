@@ -8,14 +8,15 @@ Run `python3 p521/tools/check_upstream_sync.py` after any upstream rebase or che
 
 ## Reused Directly from `../src` (Unmodified)
 
-`p521/src` includes these 16 upstream headers directly or transitively via `-I../src`:
+`p521/src` includes these 13 upstream headers directly or transitively via `-I../src`
+(plus `src/scratch.h` transitively from `src/scratch_impl.h`, shadowed via the shared
+`SECP256K1_SCRATCH_H` include guard by `p521/src/scratch.h` below — 14 total in the
+include graph verified by `check_upstream_sync.py`):
 
 | Upstream path | `813a75e` git blob SHA-1 |
 |---|---|
 | `src/assumptions.h` | `c87c74c9cf29e0708b29fd649cf1f818e436b625` |
 | `src/checkmem.h` | `88c65c8ebf7d3cdf8dd62a9bee5802de47829a49` |
-| `src/hash.h` | `348e05efaabf3955b595b9b5dea54fb5c0faf8c8` |
-| `src/hash_impl.h` | `0ec843bba566cd1a0e64da2da0c5a71c7f935dab` |
 | `src/hsort.h` | `d54995caadf0c46db79922313f999b316817b4b0` |
 | `src/hsort_impl.h` | `1c674ff1c432735d1f80adcdbad4b692e72b795b` |
 | `src/int128.h` | `5355fbfae0fcca1634f184a7cbf3fcdcb0798ab3` |
@@ -25,7 +26,6 @@ Run `python3 p521/tools/check_upstream_sync.py` after any upstream rebase or che
 | `src/int128_struct.h` | `6156f82cc2d17099f00a367e82c57eaf7b16b960` |
 | `src/int128_struct_impl.h` | `962a71d13bc3a15016ce83cf7f1e800ec8d00803` |
 | `src/scratch_impl.h` | `053de648d55636e9dd431f92b43846b2ca31032c` |
-| `src/selftest.h` | `bcbbba4f71564c4393be9393e2863a825b6166da` |
 | `src/util.h` | `3a8797debe09271ebc3a9519e16d6a8fba2d48c3` |
 | `src/util_local_visibility.h` | `8912a64d1da75c04c831c27170de3161cf5d373b` |
 
@@ -36,6 +36,9 @@ These files are adapted from upstream `813a75e` for NIST P-521 (`secp521r1`, $p 
 | `p521/src` path | Upstream counterpart | `813a75e` git blob SHA-1 |
 |---|---|---|
 | `p521_impl.h`, `secp521r1.c` | `src/secp256k1.c` | `bdad19ec8a70af3e18284e48baf0bcf21984b6c4` |
+| `p521_impl.h` (selftest) | `src/selftest.h` | `bcbbba4f71564c4393be9393e2863a825b6166da` |
+| `sha512.h`, `shake256.h` | `src/hash.h` | `348e05efaabf3955b595b9b5dea54fb5c0faf8c8` |
+| `sha512_impl.h`, `shake256_impl.h` | `src/hash_impl.h` | `0ec843bba566cd1a0e64da2da0c5a71c7f935dab` |
 | `field.h` | `src/field.h` | `46069e0bf616c62cb57f191d9b7c0e5c6d5c489e` |
 | `field_impl.h`, `field_9x58*.h`, `field_21x25*.h` | `src/field_impl.h` | `bb957d39a1665960f95212447bebf57631a59e3a` |
 | `scalar.h` | `src/scalar.h` | `2a5842b4e0734b6102f43b3cf8716da6c9a3d6ee` |

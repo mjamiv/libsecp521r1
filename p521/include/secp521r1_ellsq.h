@@ -9,18 +9,19 @@ extern "C" {
 
 /** This module provides an implementation of ElligatorSquared (Tibouchi 2014,
  *  https://eprint.iacr.org/2014/043) for NIST P-521 (secp521r1), built on the
- *  RFC 9380 Section 8.9 Simplified SWU map (Z = -4), together with x-only
- *  ECDH using ElligatorSquared-encoded public keys.
+ *  RFC 9380 Section 8.4 / Section 6.6.2 Simplified SWU map (Z = -4), together
+ *  with x-only ECDH using ElligatorSquared-encoded public keys.
  *
  *  Why ElligatorSquared instead of ElligatorSwift?
  *  ElligatorSwift / SwiftEC requires j-invariant 0 (Weierstrass a = 0).
- *  NIST P-521 has a = -3 != 0 and b != 0, for which RFC 9380 standardizes
- *  Simplified SWU with Z = -4. ElligatorSquared maps pairs of 66-byte uniform
- *  unsigned integers (u_bytes, v_bytes) reduced modulo p = 2^521 - 1 to
- *  P = SSWU(u) + SSWU(v). Because p = 2^521 - 1 divides 2^528 - 128 cleanly,
- *  uniformly lifting v in [0, p-1] to v + k*p for uniform k in [0, 127]
- *  produces 132-byte encodings indistinguishable from uniformly random
- *  132-byte strings up to statistical distance O(p^(-1/2)) ~ 2^-260.
+ *  NIST P-521 has a = -3 != 0 and b != 0, for which RFC 9380 Section 8.4
+ *  standardizes Simplified SWU with Z = -4. ElligatorSquared maps pairs of
+ *  66-byte uniform unsigned integers (u_bytes, v_bytes) reduced modulo
+ *  p = 2^521 - 1 to P = SSWU(u) + SSWU(v). Because p = 2^521 - 1 divides
+ *  2^528 - 128 cleanly, uniformly lifting v in [0, p-1] to v + k*p for uniform
+ *  k in [0, 127] produces 132-byte encodings of freshly generated (ephemeral)
+ *  public keys that are indistinguishable from uniformly random 132-byte
+ *  strings up to statistical distance O(p^(-1/2)) ~ 2^-260.
  *
  *  See p521/doc/ellsq.md for the full mathematical specification.
  */
@@ -106,7 +107,11 @@ SECP521R1_API SECP521R1_WARN_UNUSED_RESULT int secp521r1_ellsq_decode(
  *                      (not secp521r1_context_static).
  *  Out:     ell132:    pointer to a 132-byte array to receive the encoding.
  *  In:      seckey66:  pointer to a 66-byte secret key.
- *           auxrnd32:  (optional) pointer to 32 bytes of randomness.
+ *           auxrnd32:  (optional) pointer to 32 bytes of fresh randomness.
+ *                      WARNING: passing NULL yields a deterministic encoding
+ *                      for a given seckey66, which is linkable if the key is
+ *                      reused across sessions. Callers relying on key-hiding /
+ *                      censorship resistance MUST pass fresh 32-byte randomness.
  */
 SECP521R1_API SECP521R1_WARN_UNUSED_RESULT int secp521r1_ellsq_create(
     const secp521r1_context *ctx,

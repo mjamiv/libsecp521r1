@@ -105,6 +105,7 @@ static void secp256k1_fe_impl_normalize_var(secp256k1_fe *r) {
         t[20] &= P521_FE_TOPM;
     }
     for (i = 0; i < 21; i++) r->n[i] = t[i];
+    secp256k1_memclear_explicit(t, sizeof(t));
 }
 
 static int secp256k1_fe_impl_normalizes_to_zero(const secp256k1_fe *r) {

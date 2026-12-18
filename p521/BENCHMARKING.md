@@ -30,10 +30,10 @@ cd libsecp521r1/p521
 ./bench.sh
 ```
 
-The script builds the library, runs the full test suite (aborting without
-printing timings if any check fails), runs `verify_bench` and `fe_bench`, and
-writes a full report (CPU, OS, compiler, flags, commit, timings) to
-`bench-results-<hostname>.txt`.
+The script builds the library, runs the full C test suite (`make check-tests`,
+aborting without printing timings if any check fails), runs `verify_bench` and
+`fe_bench`, and prints a full report (CPU, OS, compiler, flags, commit, timings)
+to stdout (pipe through `tee bench-results-$(hostname).txt` to save a copy).
 
 ## Reading the output
 
@@ -60,13 +60,21 @@ secp521r1 field_9x58                  30.22    19.97     2167.4     9620.4
 
 ## Key P-521 Optimizations
 
+Several of the P-521 verification optimizations below (notably combining 2D
+Antipa Half-GCD verification with Co-Z `DBLU`/`ZADDU` odd-multiples tables,
+`madd-2007-bl` mixed addition, and single batched Montgomery inversion) were
+inspired by and adapted from Jeff Gardner's
+[`erskingardner/p521-schnorr`](https://github.com/erskingardner/p521-schnorr)
+work alongside upstream `bitcoin-core/secp256k1` and Roasbeef's
+[`Roasbeef/libp521`](https://github.com/Roasbeef/libp521) `packed66` format.
+
 1. **Mersenne $p = 2^{521} - 1$ field arithmetic (`9×58` / `21×25`):**
    Wraparound reduction shifts by `1` bit (`2^522 ≡ 2 (mod p)`), making
    squaring `1.5×` faster than multiplication (`19.97 ns` vs `30.22 ns`) and
    square root purely 519 squarings with zero multiplications.
 2. **2D Antipa Half-GCD verification (`p521_scalar_half_gcd`):**
    Rewrites $R + eP - sG = \mathcal{O}$ into $vR \pm uP + (-vs)G = \mathcal{O}$
-   with $|u|, v < 2^{261}$, cutting Jacobian doublings from 521 to **≤ 262**.
+   with $|u|, v < 2^{261}$, cutting Jacobian doublings from 521 to **≤ 261**.
 3. **2-half precomputed generator tables (`p521_pre_g`, `p521_pre_g_261`):**
    Splits the 521-bit generator scalar $w = w_0 + 2^{261} w_1$ with default
    `ECMULT_WINDOW_SIZE=13` (`590 KB` `.rodata` — smaller than upstream

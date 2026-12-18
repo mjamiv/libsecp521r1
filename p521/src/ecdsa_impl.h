@@ -74,8 +74,8 @@ static int p521_der_parse_integer(secp256k1_scalar *r, const unsigned char **sig
     }
     secp256k1_scalar_set_b66(r, ra, &overflow);
     if (overflow) {
-        /* Keep behavior compatible with upstream secp256k1_ecdsa_sig_parse:
-         * overflowed integers still parse to 0 so verify rejects them (never accept r>=n). */
+        /* Negative and >66-byte integers are rejected above (strict DER / Wycheproof).
+         * For in-range-width integers with value >= n, map to 0 so verify rejects them. */
         secp256k1_scalar_set_int(r, 0);
     }
     return 1;

@@ -92,7 +92,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             break;
         }
         case 1: {
-            /* Strict ASN.1 DER ECDSA signature parse -> serialize canonical uniqueness! */
+            /* Strict ASN.1 DER ECDSA signature parse -> serialize canonical uniqueness,
+             * plus direct ECDSA verify & ECDH on attacker-controlled inputs. */
             secp521r1_ecdsa_signature sig, sig2;
             if (secp521r1_ecdsa_signature_parse_der(fuzz_ctx, &sig, buf, len)) {
                 unsigned char der[140], compact[132];
@@ -103,6 +104,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                 FUZZ_CHECK(secp521r1_ecdsa_signature_parse_compact(fuzz_ctx, &sig2, compact) == 1);
                 FUZZ_CHECK(memcmp(&sig, &sig2, sizeof(sig)) == 0);
             }
+            if (len >= 66 + 132 + 64) {
+                secp521r1_pubkey pk;
+                secp521r1_ecdsa_signature csig;
+                if (secp521r1_ec_pubkey_parse(fuzz_ctx, &pk, buf, 66)) {
+                    unsigned char ecdh_out[64], sk[66];
+                    memset(sk, 0, sizeof(sk));
+                    sk[65] = 7;
+                    FUZZ_CHECK(secp521r1_ecdh(fuzz_ctx, ecdh_out, &pk, sk, NULL, NULL) == 1);
+                    if (secp521r1_ecdsa_signature_parse_compact(fuzz_ctx, &csig, buf + 66)) {
+                        int vok = secp521r1_ecdsa_verify(fuzz_ctx, &csig, buf + 198, &pk);
+                        FUZZ_CHECK(vok == 0 || vok == 1);
+                    }
+                }
+            }
             break;
         }
         case 2: {
@@ -110,9 +125,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (len >= 66 + 132) {
                 secp521r1_pubkey pk;
                 if (secp521r1_ec_pubkey_parse(fuzz_ctx, &pk, buf, 66)) {
-                    int ok = secp521r1_schnorrsig_verify(fuzz_ctx, buf + 66, buf + 198, len - 198, &pk);
-                    ok ^= secp521r1_adaptor_preverify(fuzz_ctx, buf + 66, buf + 198, len - 198, &pk, &pk);
-                    (void)ok;
+                    int s_ok = secp521r1_schnorrsig_verify(fuzz_ctx, buf + 66, buf + 198, len - 198, &pk);
+                    int a_ok = secp521r1_adaptor_preverify(fuzz_ctx, buf + 66, buf + 198, len - 198, &pk, &pk);
+                    FUZZ_CHECK((s_ok == 0 || s_ok == 1) && (a_ok == 0 || a_ok == 1));
                 }
             }
             break;
@@ -167,6 +182,24 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                 if (secp521r1_musig_aggnonce_parse(fuzz_ctx, &an, buf)) {
                     FUZZ_CHECK(secp521r1_musig_aggnonce_serialize(fuzz_ctx, out, &an) == 1);
                     FUZZ_CHECK(memcmp(out, buf, 132) == 0);
+                    /* Also exercise nonce_process with attacker-supplied aggnonce! */
+                    {
+                        secp521r1_pubkey gpk1, gpk2, gagg;
+                        const secp521r1_pubkey *gpks[2];
+                        secp521r1_musig_keyagg_cache gcache;
+                        secp521r1_musig_session sess;
+                        unsigned char sk1[66], sk2[66];
+                        memset(sk1, 0, sizeof(sk1)); sk1[65] = 1;
+                        memset(sk2, 0, sizeof(sk2)); sk2[65] = 2;
+                        FUZZ_CHECK(secp521r1_ec_pubkey_create(fuzz_ctx, &gpk1, sk1) == 1);
+                        FUZZ_CHECK(secp521r1_ec_pubkey_create(fuzz_ctx, &gpk2, sk2) == 1);
+                        gpks[0] = &gpk1; gpks[1] = &gpk2;
+                        FUZZ_CHECK(secp521r1_musig_pubkey_agg(fuzz_ctx, &gagg, &gcache, gpks, 2) == 1);
+                        {
+                            int pok = secp521r1_musig_nonce_process(fuzz_ctx, &sess, &an, buf + 132, len - 132, &gcache, NULL);
+                            FUZZ_CHECK(pok == 0 || pok == 1);
+                        }
+                    }
                 }
                 if (secp521r1_ec_pubkey_parse(fuzz_ctx, &pk1, buf, 66) &&
                     secp521r1_ec_pubkey_parse(fuzz_ctx, &pk2, buf + 66, 66)) {
@@ -224,14 +257,23 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             break;
         }
         default: {
-            /* ElligatorSquared decode MUST ALWAYS yield a valid serializable non-infinity point! */
+            /* ElligatorSquared decode MUST ALWAYS yield a valid serializable non-infinity point,
+             * and ellsq_encode must round-trip back to the identical public key! */
             if (len >= 132) {
-                secp521r1_pubkey pk;
-                unsigned char ser66[66];
+                secp521r1_pubkey pk, pk2;
+                unsigned char ser66[66], reenc[132], rnd32[32];
                 size_t l66 = 66;
                 FUZZ_CHECK(secp521r1_ellsq_decode(fuzz_ctx, &pk, buf) == 1);
                 FUZZ_CHECK(secp521r1_ec_pubkey_serialize(fuzz_ctx, ser66, &l66, &pk, SECP521R1_EC_PACKED) == 1 && l66 == 66);
                 FUZZ_CHECK((ser66[0] & 0x7eU) == 0);
+                if (len >= 164) {
+                    memcpy(rnd32, buf + 132, 32);
+                } else {
+                    memcpy(rnd32, buf, 32);
+                }
+                FUZZ_CHECK(secp521r1_ellsq_encode(fuzz_ctx, reenc, &pk, rnd32) == 1);
+                FUZZ_CHECK(secp521r1_ellsq_decode(fuzz_ctx, &pk2, reenc) == 1);
+                FUZZ_CHECK(secp521r1_ec_pubkey_cmp(fuzz_ctx, &pk, &pk2) == 0);
             }
             break;
         }

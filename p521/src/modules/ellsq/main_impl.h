@@ -10,7 +10,7 @@
 #include "../../../include/secp521r1_ellsq.h"
 
 /* Precomputed constant 1/3 mod (2^521 - 1) for NIST P-521 Simplified SWU
- * (RFC 9380 Section 8.9, a = -3, Z = -4):
+ * (RFC 9380 Section 8.4 / Section 6.6.2, a = -3, Z = -4):
  *   2^521 - 1 == 1 (mod 3), so 1/3 mod p = (2*p + 1)/3 = (2^522 - 1)/3
  *   = 0x1555555...555555 (521 bits, all 58-bit limbs equal 0x155555555555555). */
 #if defined(SECP256K1_WIDEMUL_INT64)

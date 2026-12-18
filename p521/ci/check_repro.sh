@@ -56,7 +56,7 @@ cc -std=c89 -pedantic -Wall -Wextra -Werror -Iinclude -Ip521/include -x c - -fsy
 #include "secp521r1_musig.h"
 #include "secp521r1_silentpayments.h"
 #include "secp521r1_ellsq.h"
-int p521_c89_coinclusion_dummy(void);
+int p521_c89_co_inclusion_dummy(void);
 EOF
 if command -v c++ >/dev/null 2>&1; then
     c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -Ip521/include -x c++ - -fsyntax-only <<'EOF'

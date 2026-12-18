@@ -75,8 +75,18 @@ static const secp521r1_context p521_context_static_ = {
 };
 const secp521r1_context *const secp521r1_context_static = &p521_context_static_;
 
+/* Check that the compiler does not miscompile memcmp (upstream GCC bug 95189).
+ * GCC 9.2..9.5, 10.1, 10.2 at -O2/-O3 may stop comparing at the first zero
+ * byte of a constant array. */
+static int p521_selftest_memcmp(void) {
+    char a[] = "\0abc";
+    /* volatile is required to trigger the bug. */
+    volatile int res = memcmp(a, "\0\0\0\0", 4);
+    return res != 0;
+}
+
 static int p521_selftest_passes(void) {
-    /* FIPS 180-4 SHA-512("abc") + FIPS 202 SHAKE256("", 32) + generator on-curve. */
+    /* GCC memcmp guard + FIPS 180-4 SHA-512("abc") + FIPS 202 SHAKE256("", 32) + generator on-curve. */
     static const unsigned char sha512_abc[64] = {
         0xdd,0xaf,0x35,0xa1,0x93,0x61,0x7a,0xba,0xcc,0x41,0x73,0x49,0xae,0x20,0x41,0x31,
         0x12,0xe6,0xfa,0x4e,0x89,0xa9,0x7e,0xa2,0x0a,0x9e,0xee,0xe6,0x4b,0x55,0xd3,0x9a,
@@ -90,6 +100,8 @@ static int p521_selftest_passes(void) {
     p521_sha512 sh;
     p521_shake256 sk;
     unsigned char out64[64], out32[32];
+
+    if (!p521_selftest_memcmp()) return 0;
 
     p521_sha512_initialize(&sh);
     p521_sha512_write(&sh, (const unsigned char *)"abc", 3);
@@ -108,6 +120,10 @@ size_t secp521r1_context_preallocated_size(unsigned int flags) {
     size_t ret = sizeof(secp521r1_context);
     if (EXPECT((flags & SECP521R1_FLAGS_TYPE_MASK) != SECP521R1_FLAGS_TYPE_CONTEXT, 0)) {
         secp256k1_callback_call(&default_illegal_callback, "Invalid flags");
+        return 0;
+    }
+    if (EXPECT(!SECP256K1_CHECKMEM_RUNNING() && (flags & SECP521R1_FLAGS_BIT_CONTEXT_DECLASSIFY), 0)) {
+        secp256k1_callback_call(&default_illegal_callback, "Declassify flag requires running with memory checking");
         return 0;
     }
     if (EXPECT(!p521_selftest_passes(), 0)) {
@@ -139,6 +155,10 @@ secp521r1_context *secp521r1_context_preallocated_create(void *prealloc, unsigne
     }
     if (EXPECT((flags & SECP521R1_FLAGS_TYPE_MASK) != SECP521R1_FLAGS_TYPE_CONTEXT, 0)) {
         secp256k1_callback_call(&default_illegal_callback, "Invalid flags");
+        return NULL;
+    }
+    if (EXPECT(!SECP256K1_CHECKMEM_RUNNING() && (flags & SECP521R1_FLAGS_BIT_CONTEXT_DECLASSIFY), 0)) {
+        secp256k1_callback_call(&default_illegal_callback, "Declassify flag requires running with memory checking");
         return NULL;
     }
     ret = (secp521r1_context *)prealloc;

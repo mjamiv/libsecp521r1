@@ -16,6 +16,9 @@ elif command -v sysctl >/dev/null 2>&1; then
     sysctl -n machdep.cpu.brand_string 2>/dev/null || true
 fi
 echo "CC=$CC CFLAGS=$CFLAGS"
+if command -v git >/dev/null 2>&1; then
+    echo "commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+fi
 echo ""
 
 make CC="$CC" CFLAGS="$CFLAGS" bench

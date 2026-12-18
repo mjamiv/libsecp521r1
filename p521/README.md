@@ -8,9 +8,10 @@ $a = -3$, cofactor $1$) with **Roasbeef's `libp521/v4` `packed66` specification*
 256-bit collision resistance, 2D Antipa Half-GCD verification, Meloni Co-Z odd
 multiples, and `madd-2007-bl` mixed addition.
 
-Every public symbol is prefixed with `secp521r1_*` so `libsecp256k1` and
-`libsecp521r1` can be linked and co-included together in the same C89 or C++
-translation unit with zero symbol or macro collisions.
+Every public API symbol is prefixed with `secp521r1_*` (and internal table data
+symbols use `p521_*`) so `libsecp256k1` and `libsecp521r1` can be linked and
+co-included together in the same C89 or C++ translation unit with zero symbol
+or macro collisions.
 
 > **Research / pre-audit code.** While validated against 542 Wycheproof P-521
 > ECDSA SHA-512 vectors, 662 Wycheproof P-521 ECDH vectors, RFC 6979 Appendix
@@ -85,3 +86,44 @@ bash ci/check_repro.sh        # verify SHA-256 vectors + bit-for-bit generator &
 
 See [BENCHMARKING.md](BENCHMARKING.md) for performance details and
 [doc/GCP_SETUP.md](doc/GCP_SETUP.md) for ephemeral GCP Spot CI setup.
+
+## Credits & Acknowledgments
+
+This library builds directly on the specifications, implementations, and research
+of many contributors in the Bitcoin and cryptography communities:
+
+- **Bitcoin Core `libsecp256k1` contributors ([`bitcoin-core/secp256k1`](https://github.com/bitcoin-core/secp256k1)):**
+  Upstream library architecture, API design, constant-time testing framework,
+  SafeGCD `modinv64`/`modinv32` (Pieter Wuille, Peter Dettman), signed-digit
+  comb `ecmult_gen`, extrakeys/MuSig2/Silent Payments/ElligatorSwift modules,
+  and verification infrastructure.
+- **Olaoluwa Osuntokun (`Roasbeef`, [`Roasbeef/libp521`](https://github.com/Roasbeef/libp521)):**
+  The `libp521/v4` `packed66` specification — 66-byte full-`(x, y)` public-key
+  encoding with 6 reserved zero bits and `y`-parity, length-framed SHAKE256
+  domain separation, HD derivation, Schnorr & Adaptor signatures, MuSig2
+  protocol & nonce modes, and the 57 vendored cross-implementation test vectors
+  (`Roasbeef/libp521@848ce8e4`).
+- **Jeff Gardner (`erskingardner`, [`erskingardner/p521-schnorr`](https://github.com/erskingardner/p521-schnorr)):**
+  P-521 Schnorr verification optimization techniques and benchmarking baselines
+  we studied and adapted here — in particular combining 2D Antipa Half-GCD
+  verification with `madd-2007-bl` mixed addition, Co-Z `DBLU`/`ZADDU`
+  odd-multiples table construction, and single batched Montgomery inversion.
+- **`rbitcoin-org/libbkcurves` ([`rbitcoin-org/libbkcurves`](https://github.com/rbitcoin-org/libbkcurves)):**
+  Shared dual-tree fork architecture, `UPSTREAM.md` blob-hash synchronization
+  enforcement, true `EXHAUSTIVE_TEST_ORDER` methodology, and ephemeral GCP Spot
+  runner CI infrastructure.
+- **Foundational cryptography, standards & test suites:**
+  - Antipa, Brown, Gallant, Lambert, Struik, Vanstone (2005) — *Accelerated
+    Verification of ECDSA Signatures* (2D Half-GCD verification)
+  - Meloni (2007) — *New Point Addition Formulae for ECC Applications* (Co-Z
+    `DBLU`/`ZADDU`)
+  - Brier & Joye (2002) — *Weierstrass Elliptic Curves and Side-Channel
+    Attacks* (unified $a = -3$ addition)
+  - Bernstein & Yang (2019) — *Fast constant-time gcd computation and modular
+    inversion* (SafeGCD)
+  - Mike Hamburg (2012) — signed-digit comb and constant-time scalar
+    multiplication
+  - Mehdi Tibouchi (2014) — *Elligator Squared* (`ePrint 2014/043`)
+  - IETF RFC 6979, IETF RFC 9380 (§6.6.2 / §8.4 Simplified SWU for P-521),
+    BIP 327 (MuSig2), BIP 352 (Silent Payments), BIP 324 (v2 P2P transport)
+  - Google Project Wycheproof — P-521 ECDSA SHA-512 and ECDH test vectors

@@ -9,6 +9,9 @@
 
 #include "../../../include/secp521r1_extrakeys.h"
 
+/* Load secret scalar (optional, may be NULL) and public point from keypair.
+ * On failure, *sk (if non-NULL) is cleared and *pk is left unspecified;
+ * callers must not read *pk when this function returns 0. */
 static int secp521r1_keypair_load(const secp521r1_context *ctx, secp256k1_scalar *sk, secp256k1_ge *pk, const secp521r1_keypair *keypair) {
     secp521r1_pubkey pub;
     int ret;

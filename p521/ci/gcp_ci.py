@@ -126,7 +126,7 @@ def image_exists(project, uri):
 
 
 def create_spot_vm(project, region, preferred_zone, name, arch, machine_type,
-                   disk_size_gb, max_minutes):
+                   disk_size_gb, max_minutes, service_account=None):
     cfg = ARCH_DEFAULTS[arch]
     mtype = machine_type or cfg["machine_type"]
     zones = list_region_zones(project, region, preferred_zone)
@@ -155,6 +155,10 @@ def create_spot_vm(project, region, preferred_zone, name, arch, machine_type,
             f"--image-project={cfg['image_project']}",
             f"--boot-disk-size={disk_size_gb}GB",
             "--boot-disk-type=pd-balanced",
+            *(
+                [f"--service-account={service_account}"]
+                if service_account else []
+            ),
             "--scopes=https://www.googleapis.com/auth/cloud-platform",
             f"--labels=app=p521-ci,arch={arch}",
             f"--metadata=startup-script={startup_script}",
@@ -296,7 +300,8 @@ def cmd_setup(args):
 
 
 def build_image_for_arch(project, region, preferred_zone, ar_repo, arch,
-                         machine_type=None, force=False, keep_vm=False):
+                         machine_type=None, force=False, keep_vm=False,
+                         service_account=None):
     uri = image_uri(project, region, ar_repo, arch)
     if not force and image_exists(project, uri):
         print(f"[gcp] Cached image already exists: {uri}", flush=True)
@@ -307,6 +312,7 @@ def build_image_for_arch(project, region, preferred_zone, ar_repo, arch,
     zone = create_spot_vm(
         project, region, preferred_zone, vm_name, arch,
         machine_type=machine_type, disk_size_gb=60, max_minutes=60,
+        service_account=service_account,
     )
     try:
         wait_for_ssh(project, zone, vm_name)
@@ -339,6 +345,7 @@ def cmd_build_image(args):
         build_image_for_arch(
             project, args.region, args.zone, args.ar_repo, arch,
             machine_type=args.machine_type, force=args.force, keep_vm=args.keep_vm,
+            service_account=args.service_account,
         )
 
 
@@ -360,30 +367,31 @@ def resolve_commits(ref, commit_range):
 
 
 def create_git_bundle(commits, bundle_path):
-    # Create a temporary ref for the tip commit so git bundle always has a named ref,
-    # while including all ancestors needed for every commit in `commits`.
+    # Create PID-scoped temporary refs so concurrent gcp_ci.py invocations never collide.
+    pid = os.getpid()
+    tip_ref = f"refs/heads/_p521_ci_bundle_{pid}_tip"
     tip = commits[-1]
     run_cmd(
-        ["git", "-C", str(REPO_ROOT), "update-ref", "refs/heads/_p521_ci_bundle_tip", tip]
+        ["git", "-C", str(REPO_ROOT), "update-ref", tip_ref, tip]
     )
     try:
         # Also include all requested commits in case they span non-linear refs
         extra_refs = []
         for i, sha in enumerate(commits[:-1]):
-            r = f"refs/heads/_p521_ci_bundle_{i}"
+            r = f"refs/heads/_p521_ci_bundle_{pid}_{i}"
             run_cmd(["git", "-C", str(REPO_ROOT), "update-ref", r, sha])
             extra_refs.append(r)
         try:
             run_cmd([
                 "git", "-C", str(REPO_ROOT), "bundle", "create",
-                str(bundle_path), "refs/heads/_p521_ci_bundle_tip", *extra_refs,
+                str(bundle_path), tip_ref, *extra_refs,
             ])
         finally:
             for r in extra_refs:
                 run_cmd(["git", "-C", str(REPO_ROOT), "update-ref", "-d", r], check=False)
     finally:
         run_cmd(
-            ["git", "-C", str(REPO_ROOT), "update-ref", "-d", "refs/heads/_p521_ci_bundle_tip"],
+            ["git", "-C", str(REPO_ROOT), "update-ref", "-d", tip_ref],
             check=False,
         )
 
@@ -392,7 +400,12 @@ def run_ci_for_arch(args, project, arch, commits, bundle_path, run_id):
     uri = build_image_for_arch(
         project, args.region, args.zone, args.ar_repo, arch,
         machine_type=None, force=False, keep_vm=False,
+        service_account=args.service_account,
     )
+
+    local_log_dir = Path(args.log_dir) / f"{run_id}-{arch}"
+    local_log_dir.mkdir(parents=True, exist_ok=True)
+    exit_code = 1
 
     vm_name = f"p521-ci-{arch.replace('_', '')}-{run_id}"
     zone = create_spot_vm(
@@ -400,11 +413,8 @@ def run_ci_for_arch(args, project, arch, commits, bundle_path, run_id):
         machine_type=args.machine_type,
         disk_size_gb=args.disk_size_gb,
         max_minutes=args.max_minutes,
+        service_account=args.service_account,
     )
-
-    local_log_dir = Path(args.log_dir) / f"{run_id}-{arch}"
-    local_log_dir.mkdir(parents=True, exist_ok=True)
-    exit_code = 1
 
     try:
         wait_for_ssh(project, zone, vm_name)
@@ -597,6 +607,8 @@ def main():
                     help="Preferred GCP zone (default: auto-fallback within region)")
     ap.add_argument("--ar-repo", default=DEFAULT_AR_REPO,
                     help=f"Artifact Registry Docker repo name (default: {DEFAULT_AR_REPO})")
+    ap.add_argument("--service-account", default=None,
+                    help="Least-privilege VM service account email (recommended; avoids Compute default SA)")
 
     sub = ap.add_subparsers(dest="subcmd", required=True)
 

@@ -79,6 +79,7 @@ int secp521r1_hd_master(const secp521r1_context *ctx, secp521r1_hd_xpriv *xpriv,
 }
 
 static int p521_hd_validate_xpriv(const secp521r1_hd_xpriv *xpriv, secp256k1_scalar *d) {
+    secp256k1_scalar_clear(d);
     if (memcmp(xpriv->data, p521_hd_header_priv, 7) != 0) {
         return 0;
     }

@@ -73,9 +73,9 @@ static void secp256k1_ge_from_storage(secp256k1_ge *r, const secp256k1_ge_storag
 static void secp256k1_ge_storage_cmov(secp256k1_ge_storage *r, const secp256k1_ge_storage *a, int flag);
 static void secp256k1_gej_rescale(secp256k1_gej *r, const secp256k1_fe *s);
 static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a);
-static void secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf);
+static int secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf);
 static void secp256k1_ge_to_bytes_ext(unsigned char *data, const secp256k1_ge *ge);
-static void secp256k1_ge_from_bytes_ext(secp256k1_ge *ge, const unsigned char *data);
+static int secp256k1_ge_from_bytes_ext(secp256k1_ge *ge, const unsigned char *data);
 
 #ifdef VERIFY
 static void secp256k1_ge_verify(const secp256k1_ge *a);

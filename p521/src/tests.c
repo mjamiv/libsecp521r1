@@ -220,6 +220,23 @@ static void run_field_tests(void) {
             CHECK((cmp1 == 0) == (cmp2 == 0));
         }
     }
+    /* 1b. High-divstep SafeGCD boundary vector mod p (1138 half-delta divsteps). */
+    {
+        static const unsigned char hi_divsteps_p[66] = {
+            0x00,0x17,0x0b,0x82,0xbd,0x30,0x8d,0xc6,0xee,0x3b,0x93,0x5c,0x55,0xe2,0x0f,0xad,
+            0x09,0xbf,0xa8,0xcf,0x45,0xd9,0x56,0x7c,0x7e,0x58,0x81,0x9d,0x0e,0x0c,0x14,0x18,
+            0xa4,0x43,0x2d,0x2a,0x82,0x18,0x01,0x07,0x86,0x4f,0x7a,0x32,0x55,0xc6,0x3b,0x3e,
+            0x5f,0x19,0x46,0x0b,0x3f,0x64,0xc9,0xe1,0x6c,0xb6,0x51,0x95,0xe9,0x8c,0x63,0xf9,
+            0x39,0x62
+        };
+        secp256k1_fe x, ix_ct, ix_var, prod;
+        CHECK(secp256k1_fe_set_bytes_limit(&x, hi_divsteps_p));
+        secp256k1_fe_inv(&ix_ct, &x);
+        secp256k1_fe_inv_var(&ix_var, &x);
+        CHECK(secp256k1_fe_equal(&ix_ct, &ix_var));
+        secp256k1_fe_mul(&prod, &x, &ix_ct);
+        CHECK(secp256k1_fe_equal(&prod, &secp256k1_fe_one));
+    }
     printf("  field tests passed.\n");
 }
 
@@ -252,6 +269,26 @@ static void run_scalar_tests(void) {
         CHECK(secp256k1_scalar_eq(&c, &d));
         secp256k1_scalar_get_b66(buf, &c);
         CHECK(memcmp(buf, vec->inv, 66) == 0);
+    }
+
+    /* 1b. High-divstep SafeGCD boundary vector mod n (1129 half-delta divsteps). */
+    {
+        static const unsigned char hi_divsteps_n[66] = {
+            0x01,0xaa,0x10,0x5f,0x30,0xe4,0xbf,0x66,0xb1,0xe5,0x5f,0xe1,0xc6,0x1d,0xf7,0x57,
+            0x1e,0x51,0x15,0x1d,0xbf,0xe2,0x42,0x8d,0x48,0xb2,0xc6,0x00,0xf1,0x29,0xe3,0x96,
+            0x77,0xdd,0xcb,0x81,0x65,0xf2,0xe3,0xe9,0x89,0xdc,0x31,0x03,0xe1,0x13,0x93,0x16,
+            0x66,0x6a,0xbd,0x4b,0xc8,0x21,0x76,0x27,0xc3,0xd8,0xca,0xbd,0x37,0xf6,0xf9,0x79,
+            0x95,0x8e
+        };
+        int ov = -1;
+        secp256k1_scalar x, ix_ct, ix_var, prod;
+        secp256k1_scalar_set_b66(&x, hi_divsteps_n, &ov);
+        CHECK(ov == 0 && !secp256k1_scalar_is_zero(&x));
+        secp256k1_scalar_inverse(&ix_ct, &x);
+        secp256k1_scalar_inverse_var(&ix_var, &x);
+        CHECK(secp256k1_scalar_eq(&ix_ct, &ix_var));
+        secp256k1_scalar_mul(&prod, &x, &ix_ct);
+        CHECK(secp256k1_scalar_is_one(&prod));
     }
 
     /* 2. Boundary checks: n, n-1, 0, 2^521, 0xff^66. */
@@ -468,12 +505,19 @@ static void run_group_tests(void) {
 
         /* Round-trip ge_to_bytes_ext / ge_from_bytes_ext for BOTH P0 (x=0!) and infinity! */
         secp256k1_ge_to_bytes_ext(buf, &p0);
-        secp256k1_ge_from_bytes_ext(&p1, buf);
+        CHECK(secp256k1_ge_from_bytes_ext(&p1, buf) == 1);
         CHECK(!p1.infinity && secp256k1_ge_eq_var(&p1, &p0));
 
         secp256k1_ge_to_bytes_ext(buf, &inf);
-        secp256k1_ge_from_bytes_ext(&p1, buf);
+        CHECK(secp256k1_ge_from_bytes_ext(&p1, buf) == 1);
         CHECK(p1.infinity == 1);
+
+        /* Non-canonical x = p (all 521 bits set) must return 0 cleanly even under -DVERIFY. */
+        memset(buf, 0xff, sizeof(buf));
+        buf[0] = 0x01;
+        buf[66] = 0x00;
+        CHECK(secp256k1_ge_from_bytes(&p1, buf) == 0 && p1.infinity == 1);
+        CHECK(secp256k1_ge_from_bytes_ext(&p1, buf) == 0 && p1.infinity == 1);
 
         /* 2 * P0 via double AND CT add_ge */
         secp256k1_gej_set_ge(&p0j, &p0);

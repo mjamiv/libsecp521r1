@@ -198,8 +198,30 @@ typedef struct secp521r1_silentpayments_found_output {
 
 /** Scan for Silent Payments transaction outputs.
  *
+ *  Scanning is bounded by SECP521R1_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT (2323)
+ *  outputs per transaction; if a transaction has more outputs, outputs beyond
+ *  the limit are not scanned and may be missed.
+ *
  *  Returns: 1 if scanning succeeded, 0 on invalid arguments, invalid/corrupted
  *           prevouts_summary, invalid scan_key66, or invalid derived tweak.
+ *  Args:    ctx:                    pointer to a context object.
+ *  Out:     found_outputs:          array of pointers to allocated found_output
+ *                                   structs to populate. MUST have the same
+ *                                   length as tx_outputs (n_tx_outputs entries;
+ *                                   may be NULL only if n_tx_outputs == 0).
+ *                                   Zeroed on failure.
+ *           n_found_outputs:        pointer to uint32_t receiving the number of
+ *                                   matched outputs written into found_outputs
+ *                                   (never exceeds min(n_tx_outputs,
+ *                                   SECP521R1_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT)).
+ *  In:      tx_outputs:             array of pointers to n_tx_outputs transaction
+ *                                   output public keys (may be NULL if n_tx_outputs == 0).
+ *           n_tx_outputs:           number of transaction outputs in tx_outputs.
+ *           scan_key66:             66-byte recipient scan secret key.
+ *           prevouts_summary:       untrusted prevouts summary from the sender/tx.
+ *           unlabeled_spend_pubkey: recipient's unlabeled spend public key.
+ *           label_lookup:           optional callback to look up labels (may be NULL).
+ *           label_context:          opaque pointer passed to label_lookup (may be NULL).
  */
 SECP521R1_API SECP521R1_WARN_UNUSED_RESULT int secp521r1_silentpayments_recipient_scan_outputs(
     const secp521r1_context *ctx,

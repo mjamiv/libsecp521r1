@@ -4,6 +4,11 @@
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/
 
+/* Load-bearing shared include guard: this header intentionally uses the same
+ * SECP256K1_SCRATCH_H guard and field-identical struct layout as upstream
+ * ../src/scratch.h so unmodified ../src/scratch_impl.h compiles directly
+ * against secp521r1_scratch_space_struct via -I../src. Keep field order and
+ * types strictly synchronized with ../src/scratch.h (enforced by UPSTREAM.md). */
 #ifndef SECP256K1_SCRATCH_H
 #define SECP256K1_SCRATCH_H
 

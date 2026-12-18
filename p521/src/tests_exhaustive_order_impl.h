@@ -166,13 +166,17 @@ static void ex_test_ecmult(const secp521r1_context *ctx, const secp256k1_ge *gro
             CHECK_EX(secp256k1_gej_eq_var(&res, &groupj[expected]), "ex ecmult_const", a * EXHAUSTIVE_TEST_ORDER + p);
         }
 
-        /* ecmult(a * G + b * G) and p521_ecmult_verify_antipa */
+        /* ecmult(a * P + b * G) across multiple/all base points and p521_ecmult_verify_antipa */
         for (b = 0; b < EXHAUSTIVE_TEST_ORDER; b++) {
             secp256k1_scalar sb, sc;
-            int expected = (a * 3 + b) % EXHAUSTIVE_TEST_ORDER;
+            int step = (EXHAUSTIVE_TEST_ORDER <= 17) ? 1 : 7;
+            int expected;
             secp256k1_scalar_set_int(&sb, (unsigned int)b);
-            secp256k1_ecmult(&res, &groupj[3 % EXHAUSTIVE_TEST_ORDER], &sa, &sb);
-            CHECK_EX(secp256k1_gej_eq_var(&res, &groupj[expected]), "ex ecmult", a * EXHAUSTIVE_TEST_ORDER + b);
+            for (p = 1; p < EXHAUSTIVE_TEST_ORDER; p += step) {
+                expected = (a * p + b) % EXHAUSTIVE_TEST_ORDER;
+                secp256k1_ecmult(&res, &groupj[p], &sa, &sb);
+                CHECK_EX(secp256k1_gej_eq_var(&res, &groupj[expected]), "ex ecmult", (a * EXHAUSTIVE_TEST_ORDER + b) * EXHAUSTIVE_TEST_ORDER + p);
+            }
 
             /* Antipa verify multiply: a*group[2] - b*group[3] + 5*G */
             secp256k1_scalar_set_int(&sc, 5U);

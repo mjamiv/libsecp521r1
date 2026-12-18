@@ -119,14 +119,16 @@ check-exhaustive-orders: $(B)/.flags
 	done
 	@echo "check-exhaustive-orders: orders 7, 17, 61 ALL PASSED"
 
+LIBFUZZER_CC ?= clang
+
 $(B)/fuzz_p521: fuzz/fuzz_p521.c $(B)/libsecp521r1.a $(P521_DEPS) $(B)/.flags
-	$(CC) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer $(CPPFLAGS) $(WARN) $(DEFS) -DSECP521R1_STATIC -DFUZZ_STANDALONE $(P521INC) fuzz/fuzz_p521.c src/secp521r1.c src/precomputed_ecmult.c src/precomputed_ecmult_gen.c -o $@
+	$(CC) $(CFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer $(CPPFLAGS) $(WARN) $(DEFS) -DSECP521R1_STATIC -DFUZZ_STANDALONE $(P521INC) fuzz/fuzz_p521.c src/secp521r1.c src/precomputed_ecmult.c src/precomputed_ecmult_gen.c -o $@
 
 check-fuzz: $(B)/fuzz_p521
 	UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ./$(B)/fuzz_p521
 
 $(B)/fuzz_p521_libfuzzer: fuzz/fuzz_p521.c $(P521_DEPS) $(B)/.flags
-	clang -O1 -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer $(CPPFLAGS) $(WARN) $(DEFS) -DSECP521R1_STATIC $(P521INC) fuzz/fuzz_p521.c src/secp521r1.c src/precomputed_ecmult.c src/precomputed_ecmult_gen.c -o $@
+	$(LIBFUZZER_CC) $(CFLAGS) -g -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer $(CPPFLAGS) $(WARN) $(DEFS) -DSECP521R1_STATIC $(P521INC) fuzz/fuzz_p521.c src/secp521r1.c src/precomputed_ecmult.c src/precomputed_ecmult_gen.c -o $@
 
 fuzz-libfuzzer: $(B)/fuzz_p521_libfuzzer
 	UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ./$(B)/fuzz_p521_libfuzzer -runs=5000 -max_len=256
@@ -151,7 +153,7 @@ $(B)/fe_bench_p521.o: perf/fe_bench_one.c perf/bench_timer.h $(P521_DEPS) $(B)/.
 $(B)/fe_bench: $(B)/fe_bench_main.o $(B)/fe_bench_up.o $(B)/fe_bench_p521.o
 	$(CC) $(CFLAGS) $(LDFLAGS) $(B)/fe_bench_main.o $(B)/fe_bench_up.o $(B)/fe_bench_p521.o -o $@
 
-check: $(TESTS) $(B)/libsecp521r1.a
+check-tests: $(TESTS) $(B)/libsecp521r1.a
 	./$(B)/test_core 64
 	./$(B)/test_core_verify 32
 	./$(B)/test_verify
@@ -159,14 +161,16 @@ check: $(TESTS) $(B)/libsecp521r1.a
 	./$(B)/test_exhaustive
 	./$(B)/test_exhaustive_verify
 	./$(B)/test_link
+
+check: check-tests
 	python3 tools/check_headers.py --check-exports $(NM) $(B)/libsecp521r1.a
 	python3 tools/check_upstream_sync.py
 
-bench: check $(B)/verify_bench $(B)/fe_bench
+bench: check-tests $(B)/verify_bench $(B)/fe_bench
 	./$(B)/verify_bench
 	./$(B)/fe_bench
 
 clean:
 	rm -rf $(B)
 
-.PHONY: all check check-ctime check-exhaustive-orders check-fuzz fuzz-libfuzzer bench precompute clean FORCE
+.PHONY: all check check-tests check-ctime check-exhaustive-orders check-fuzz fuzz-libfuzzer bench precompute clean FORCE

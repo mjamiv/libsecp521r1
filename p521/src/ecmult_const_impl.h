@@ -75,7 +75,8 @@ static void secp256k1_ecmult_const(secp256k1_gej *r, const secp256k1_ge *a, cons
     }
 
     /* Build true-affine odd multiples table [1*a, 3*a, ..., (2^g - 1)*a].
-     * Uses constant-time fe_inv so ecmult_const is CT in both a and q. */
+     * Variable time in public base point a; constant time in secret scalar q
+     * (uses CT fe_inv and fixed-shape cmov scans so no q-dependent branches occur). */
     secp256k1_gej_set_ge(&aj, a);
     secp256k1_ecmult_odd_multiples_table(P521_CONST_TABLE_SIZE, pre, zr, &globalz, &aj);
     secp256k1_ge_table_set_globalz(P521_CONST_TABLE_SIZE, pre, zr);

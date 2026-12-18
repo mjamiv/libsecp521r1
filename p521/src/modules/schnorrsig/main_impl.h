@@ -310,6 +310,7 @@ int secp521r1_adaptor_adapt(const secp521r1_context *ctx, unsigned char *sig132,
 
     secp256k1_scalar_set_b66(&z, presig132 + 66, &overflow);
     valid = (int)(!overflow) & secp256k1_scalar_set_b66_seckey(&t, adaptor_secret66);
+    /* Note: in Schnorr (BIP 340 / libp521/v4), 0 <= s < n (including s == 0) is valid. */
     secp256k1_scalar_add(&s, &z, &t);
 
     memmove(sig132, presig132, 66);

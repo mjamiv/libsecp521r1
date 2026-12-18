@@ -82,6 +82,9 @@ static void p521_fe_sqr_inner(uint32_t *r, const uint32_t *a) {
     }
 }
 #else
+/* Invariant: at contractual max input magnitude 8 (limbs <= 16*M, top <= 16*MTOP),
+ * worst mul/sqr accumulator rows reach 15 * 2^124 = 93.75% of 2^128 (6.25% headroom).
+ * Do not widen limb counts or input magnitude bounds without re-deriving check_bounds(). */
 #if defined(SECP256K1_INT128_NATIVE)
 static SECP256K1_INLINE void p521_fe_mul_inner(uint64_t *r, const uint64_t *a, const uint64_t *b) {
     const uint64_t M = 0x03ffffffffffffffULL;

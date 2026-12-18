@@ -163,8 +163,9 @@ def emit_secp521r1_h():
         f"#define P521_MODINV32_P_INV30 0x{p_inv30:08x}UL",
         "#define P521_MODINV32_N " + c_arr(words(n, 18, 30), "0x%08xL"),
         f"#define P521_MODINV32_N_INV30 0x{n_inv30:08x}UL",
-        "/* Proven safegcd-bounds half-delta bound for 521-bit moduli: 1201 divsteps (41 * 30 = 1230). */",
-        "#define P521_MODINV32_CT_ITERS 41",
+        "/* Bernstein-Yang half-delta bound for 521-bit moduli: ceil(590 * 521 / 256) = 1201 divsteps.",
+        " * 43 * 30 = 1290 divsteps (+7.4% safety margin over 1201). */",
+        "#define P521_MODINV32_CT_ITERS 43",
         "#define P521_MODINV32_MAX_ITERS 55",
         "#else",
         f"#define P521_FE_N {L64['N']}",
@@ -185,8 +186,9 @@ def emit_secp521r1_h():
         f"#define P521_MODINV64_P_INV62 0x{p_inv62:016x}ULL",
         "#define P521_MODINV64_N " + c_arr(words(n, 9, 62)),
         f"#define P521_MODINV64_N_INV62 0x{n_inv62:016x}ULL",
-        "/* Proven safegcd-bounds half-delta bound for 521-bit moduli: 1201 divsteps (21 * 59 = 1239). */",
-        "#define P521_MODINV64_CT_ITERS 21",
+        "/* Bernstein-Yang half-delta bound for 521-bit moduli: ceil(590 * 521 / 256) = 1201 divsteps.",
+        " * 22 * 59 = 1298 divsteps (+8.1% safety margin over 1201). */",
+        "#define P521_MODINV64_CT_ITERS 22",
         "#define P521_MODINV64_MAX_ITERS 28",
         "#endif",
         "",
@@ -212,6 +214,9 @@ def emit_mul64():
     """Emit straight-line 9x58 mul and sqr for native __int128 and int128_struct."""
     out = []
     # ---- Native __int128 path ----
+    out.append("/* Invariant: at contractual max input magnitude 8 (limbs <= 16*M, top <= 16*MTOP),")
+    out.append(" * worst mul/sqr accumulator rows reach 15 * 2^124 = 93.75% of 2^128 (6.25% headroom).")
+    out.append(" * Do not widen limb counts or input magnitude bounds without re-deriving check_bounds(). */")
     out.append("#if defined(SECP256K1_INT128_NATIVE)")
     out.append("static SECP256K1_INLINE void p521_fe_mul_inner(uint64_t *r, const uint64_t *a, const uint64_t *b) {")
     out.append("    const uint64_t M = 0x03ffffffffffffffULL;")

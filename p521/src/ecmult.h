@@ -14,7 +14,7 @@
 /* Double multiply: r = na * a + ng * G (variable time). */
 static void secp256k1_ecmult(secp256k1_gej *r, const secp256k1_gej *a, const secp256k1_scalar *na, const secp256k1_scalar *ng);
 
-/* Fast 2D Antipa Schnorr verification multiply (variable time, <= 262 doublings):
+/* Fast 2D Antipa Schnorr verification multiply (variable time, <= 261 doublings):
  * r = v * R + (u_neg ? -u : +u) * P + w * G, where 0 < v < 2^261, 0 <= u < 2^261. */
 static void p521_ecmult_verify_antipa(secp256k1_gej *r,
                                       const secp256k1_ge *R, const secp256k1_scalar *v,

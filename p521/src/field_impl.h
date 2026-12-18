@@ -180,6 +180,7 @@ SECP256K1_INLINE static int secp256k1_fe_set_bytes_limit(secp256k1_fe *r, const 
         SECP256K1_FE_VERIFY(r);
         return 1;
     } else {
+        /* Intentionally poison magnitude so VERIFY builds catch use-after-failure. */
         r->magnitude = -1;
         return 0;
     }

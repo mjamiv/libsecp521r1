@@ -27,12 +27,9 @@ static void secp256k1_ecmult_gen_compute_table(secp256k1_ge_storage *table, cons
     vs = (secp256k1_gej *)checked_malloc(&default_error_callback, total * sizeof(secp256k1_gej));
     va = (secp256k1_ge *)checked_malloc(&default_error_callback, total * sizeof(secp256k1_ge));
 
-    /* Compute gen / 2 = ((n + 1) / 2) * gen? No: upstream's comb computes
-     * comb(d, G/2) = sum_{i=0}^{COMB_BITS-1} (2*d_i - 1) * 2^(i - 1) * G,
-     * so base tooth 0 is G/2! Compute G/2 as ((n + 1) / 2) * G, or even simpler:
-     * in comb(d, G) we just omit the /2 and adjust scalar_diff by 2x!
-     * Wait: matching upstream's exact G/2 formula: since 2*(G/2) = G,
-     * compute half_g = ((n + 1) / 2) * G using double-and-add on scalar_half(1). */
+    /* Compute half_g = G / 2 = ((n + 1) / 2) * G via scalar_half(1).
+     * The signed-digit comb evaluates sum_{i=0}^{COMB_BITS-1} (2*d_i - 1) * 2^(i - 1) * G,
+     * so tooth 0 is rooted at G / 2 (matching upstream libsecp256k1). */
     {
         secp256k1_scalar half_one;
         secp256k1_scalar_half(&half_one, &secp256k1_scalar_one);

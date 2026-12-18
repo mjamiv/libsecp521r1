@@ -275,7 +275,7 @@ static void secp256k1_ge_table_set_globalz(size_t len, secp256k1_ge *a, const se
 #endif
 }
 
-/* Compute rhs = x^3 - 3*x + b (magnitude <= 4). */
+/* Compute rhs = x^3 - 3*x + b (magnitude <= 6). */
 SECP256K1_INLINE static void p521_curve_rhs(secp256k1_fe *rhs, const secp256k1_fe *x) {
     secp256k1_fe x2, x3, x3m;
     secp256k1_fe_sqr(&x2, x);              /* x^2 (1) */
@@ -872,16 +872,20 @@ static void secp256k1_ge_to_bytes(unsigned char *buf, const secp256k1_ge *a) {
     secp256k1_fe_get_bytes(buf + P521_FE_BYTES, &y);
 }
 
-static void secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
+/* Deserialize canonical big-endian (x, y) coordinates. Returns 1 on valid
+ * canonical field elements (< p) and 0 (setting *r to infinity) otherwise.
+ * Does not check the curve equation; callers handling untrusted data must
+ * also call secp256k1_ge_is_valid_var(). */
+static int secp256k1_ge_from_bytes(secp256k1_ge *r, const unsigned char *buf) {
     int ok_x = secp256k1_fe_set_bytes_limit(&r->x, buf);
     int ok_y = secp256k1_fe_set_bytes_limit(&r->y, buf + P521_FE_BYTES);
-    VERIFY_CHECK(ok_x && ok_y);
     if (!ok_x || !ok_y) {
         secp256k1_ge_set_infinity(r);
-        return;
+        return 0;
     }
     r->infinity = 0;
     SECP256K1_GE_VERIFY(r);
+    return 1;
 }
 
 /* Extended 132-byte serialization that also represents infinity.
@@ -898,13 +902,13 @@ static void secp256k1_ge_to_bytes_ext(unsigned char *data, const secp256k1_ge *g
     }
 }
 
-static void secp256k1_ge_from_bytes_ext(secp256k1_ge *ge, const unsigned char *data) {
+static int secp256k1_ge_from_bytes_ext(secp256k1_ge *ge, const unsigned char *data) {
     static const unsigned char inf_canon[2 * P521_FE_BYTES] = { 0x40 };
     if (memcmp(data, inf_canon, sizeof(inf_canon)) == 0) {
         secp256k1_ge_set_infinity(ge);
-    } else {
-        secp256k1_ge_from_bytes(ge, data);
+        return 1;
     }
+    return secp256k1_ge_from_bytes(ge, data);
 }
 
 #endif /* SECP256K1_GROUP_IMPL_H */

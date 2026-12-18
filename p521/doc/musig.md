@@ -22,14 +22,20 @@ against vendored `session.txt`, `preprocess.txt`, and `tweaked.txt` vectors).
     (no x-only parity negation).
 - **Three nonce generation modes (unified in `secp521r1_musig_nonce_gen`) + deterministic counter variant (`secp521r1_musig_nonce_gen_counter`):**
   1. **Bound (`keyagg_cache != NULL && msg != NULL`):** derives `(k1, k2)` with tags
-     `"musig/nonce1"`, `"musig/nonce2"` bound to `(seckey, agg_pk, msg, aux)`.
+     `"musig/nonce1"`, `"musig/nonce2"` over framed inputs
+     `[session_secrand32, seckey66, packed66(own_pk), L, packed66(agg_pk), msg]`.
   2. **Preprocessed (`keyagg_cache != NULL && msg == NULL`):** derives `(k1, k2)` with tags
-     `"musig/pre/nonce1"`, `"musig/pre/nonce2"` before the message is known.
+     `"musig/pre/nonce1"`, `"musig/pre/nonce2"` over framed inputs
+     `[session_secrand32, seckey66, packed66(own_pk), L, packed66(agg_pk)]` before the message is known.
   3. **Early / reserved (`keyagg_cache == NULL && msg == NULL`):** derives `(k1, k2)` with tags
-     `"musig/early/nonce1"`, `"musig/early/nonce2"` bound only to `(seckey, extra, aux)`.
+     `"musig/early/nonce1"`, `"musig/early/nonce2"` over framed inputs
+     `[session_secrand32, seckey66, packed66(own_pk)]`.
   - `session_secrand32` rejects all-zero input and is unconditionally zeroed on success to
     prevent accidental buffer reuse; `secp521r1_musig_nonce_gen_counter` derives fresh
-    `session_secrand32` from a strictly non-repeating `uint64_t` counter via `"musig/counter/rand"`.
+    `session_secrand32` from a strictly non-repeating `uint64_t` counter via `"musig/counter/rand"`
+    over `[be64(cnt), seckey66, extra_in32]`. **CRITICAL:** in preprocessed or early mode
+    (`msg == NULL`), repeating `(nonrepeating_cnt, extra_in32)` across sessions for the same
+    keypair reproduces identical `(k1, k2)` and causes immediate secret-key recovery.
 - **No infinity sentinel in `packed66` aggregate nonces:**
   - Unlike secp256k1 (where `x = 0` is not on the curve, allowing `0x00*33` to serve as a
     BIP 327 infinity sentinel), on NIST P-521 `(0, sqrt(b))` **is** a valid curve point whose

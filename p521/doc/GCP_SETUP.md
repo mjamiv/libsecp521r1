@@ -110,7 +110,7 @@ gcloud iam service-accounts add-iam-policy-binding "$GHA_SA" \
   --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUM}/locations/global/workloadIdentityPools/github/attribute.repository/${REPO}"
 
 # Cache Debian CI images into Artifact Registry (run once)
-python3 p521/ci/gcp_ci.py cache-images --project "$PROJECT_ID" --region "$REGION" --ar-repo p521-ci
+python3 p521/ci/gcp_ci.py build-image --arch both --project "$PROJECT_ID" --region "$REGION" --ar-repo p521-ci
 ```
 
 ---

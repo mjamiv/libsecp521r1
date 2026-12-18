@@ -1,8 +1,12 @@
 > **Research Fork (`libsecp521r1`):** This repository extends upstream
 > `bitcoin-core/secp256k1` (unmodified under `src/` and `include/`) with a
 > high-assurance NIST P-521 (`secp521r1`) implementation under
-> [`p521/`](p521/README.md) following Roasbeef's `libp521/v4` `packed66`
-> specification. The `p521/` code has not yet undergone a formal external audit.
+> [`p521/`](p521/README.md), building on **Roasbeef's**
+> [`libp521`](https://github.com/Roasbeef/libp521) `v4` `packed66` specification
+> and P-521 verification optimization techniques explored in **Jeff Gardner's**
+> [`erskingardner/p521-schnorr`](https://github.com/erskingardner/p521-schnorr)
+> (see [`p521/README.md#credits--acknowledgments`](p521/README.md#credits--acknowledgments)).
+> The `p521/` code has not yet undergone a formal external audit.
 > See [`SECURITY.md`](SECURITY.md) before reporting issues.
 
 libsecp256k1

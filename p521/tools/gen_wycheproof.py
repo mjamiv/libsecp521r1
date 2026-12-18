@@ -109,6 +109,7 @@ def extract_spki_point(der):
 def gen_ecdh():
     path = os.path.join(VEC_DIR, "ecdh_secp521r1_test.json")
     doc = json.load(open(path))
+    assert len(doc["testGroups"]) == 1, "unexpected ECDH testGroups count: %d" % len(doc["testGroups"])
     pubs = bytearray()
     privs = bytearray()
     shareds = bytearray()

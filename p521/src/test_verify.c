@@ -695,29 +695,63 @@ static void test_recovery_and_callbacks(secp521r1_context *ctx) {
     CHECK(secp521r1_ecdsa_recoverable_signature_convert(ctx, &sig, &rsig2) == 1);
     CHECK(secp521r1_ecdsa_verify(secp521r1_context_static, &sig, msg64, &pk) == 1);
 
-    /* Extrakeys tweak_add matches pubkey_tweak_add */
+    /* Extrakeys keypair_sec and tweak_add (matching pubkey_tweak_add) */
     set_small_be66(tweak, 0x9999U);
     CHECK(secp521r1_keypair_create(ctx, &kp, sk) == 1);
+    {
+        unsigned char sk_out[66];
+        memset(sk_out, 0xaa, sizeof(sk_out));
+        CHECK(secp521r1_keypair_sec(ctx, sk_out, &kp) == 1);
+        CHECK(memcmp(sk_out, sk, 66) == 0);
+    }
     CHECK(secp521r1_keypair_tweak_add(ctx, &kp, tweak) == 1);
     CHECK(secp521r1_keypair_pub(ctx, &rec_pk, &kp) == 1);
+    {
+        unsigned char sk_t[66], sk_exp[66];
+        memcpy(sk_exp, sk, 66);
+        CHECK(secp521r1_ec_seckey_tweak_add(ctx, sk_exp, tweak) == 1);
+        CHECK(secp521r1_keypair_sec(ctx, sk_t, &kp) == 1);
+        CHECK(memcmp(sk_t, sk_exp, 66) == 0);
+    }
     pk_t = pk;
     CHECK(secp521r1_ec_pubkey_tweak_add(ctx, &pk_t, tweak) == 1);
     CHECK(secp521r1_ec_pubkey_cmp(ctx, &rec_pk, &pk_t) == 0);
 
-    /* Illegal-argument callback tests (zeroed pubkey, NULL args, static ctx). */
+    /* Scratch space create/destroy lifecycle checks */
+    {
+        secp521r1_scratch_space *sc = secp521r1_scratch_space_create(ctx, 4096);
+        CHECK(sc != NULL);
+        secp521r1_scratch_space_destroy(ctx, sc);
+        sc = secp521r1_scratch_space_create(ctx, 0);
+        CHECK(sc != NULL);
+        secp521r1_scratch_space_destroy(ctx, sc);
+        secp521r1_scratch_space_destroy(ctx, NULL);
+    }
+
+    /* Illegal-argument callback tests (zeroed pubkey, NULL args, zeroed keypair tweak). */
     secp521r1_context_set_illegal_callback(ctx, counting_illegal_cb, &illegal_cnt);
     {
         secp521r1_pubkey zero_pk;
-        unsigned char out66[66];
+        secp521r1_keypair zero_kp;
+        unsigned char out66[66], z66[66];
         size_t outlen = 66;
         int (*volatile parse_fn)(const secp521r1_context *, secp521r1_pubkey *, const unsigned char *, size_t) = secp521r1_ec_pubkey_parse;
+        int (*volatile kp_sec_fn)(const secp521r1_context *, unsigned char *, const secp521r1_keypair *) = secp521r1_keypair_sec;
         memset(&zero_pk, 0, sizeof(zero_pk));
+        memset(&zero_kp, 0, sizeof(zero_kp));
+        memset(out66, 0x55, sizeof(out66));
+        memset(z66, 0, sizeof(z66));
         CHECK(secp521r1_ec_pubkey_serialize(ctx, out66, &outlen, &zero_pk, SECP521R1_EC_PACKED) == 0);
         CHECK(illegal_cnt == 1);
         CHECK(parse_fn(ctx, &pk_t, NULL, 66) == 0);
         CHECK(illegal_cnt == 2);
         CHECK(secp521r1_ecdsa_recoverable_signature_parse_compact(ctx, &rsig2, compact, 4) == 0);
         CHECK(illegal_cnt == 3);
+        CHECK(kp_sec_fn(ctx, out66, NULL) == 0);
+        CHECK(illegal_cnt == 4);
+        CHECK(memcmp(out66, z66, 66) == 0);
+        CHECK(secp521r1_keypair_tweak_add(ctx, &zero_kp, tweak) == 0);
+        CHECK(illegal_cnt == 5);
     }
     secp521r1_context_set_illegal_callback(ctx, NULL, NULL);
     printf("  Recovery, Extrakeys, and illegal-argument callback checks PASSED.\n");
@@ -834,6 +868,82 @@ static void test_negative_and_boundary_apis(secp521r1_context *ctx) {
         CHECK(secp521r1_tagged_shake256(ctx, NULL, 0, NULL, 0, NULL, 0) == 1);
         CHECK(secp521r1_tagged_shake256(ctx, out16, 16, NULL, 0, NULL, 0) == 1);
         CHECK(secp521r1_tagged_shake256(ctx, out16, 16, (const unsigned char *)"t", 1, NULL, 0) == 1);
+    }
+
+    /* Deterministic MuSig2 & Adaptor negative-path checks */
+    {
+        unsigned char sk1[66], sk2[66], r1[32], r2[32], zpresig[132], out_sig[132];
+        unsigned char bad_tweak[66], neg_z[66], ps_ser[66];
+        secp521r1_keypair kp1, kp2;
+        secp521r1_pubkey pk1, pk2, agg_pk, tweaked_pk;
+        const secp521r1_pubkey *pks[2];
+        secp521r1_musig_keyagg_cache cache, cache_bad;
+        secp521r1_musig_secnonce sn1, sn2;
+        secp521r1_musig_pubnonce pn1, pn2;
+        const secp521r1_musig_pubnonce *pns[2];
+        secp521r1_musig_aggnonce aggn;
+        secp521r1_musig_session sess, sess_other;
+        secp521r1_musig_partial_sig psig1, psig2, psig_bad;
+        const unsigned char m1[4] = { 'm', 's', 'g', '1' };
+        const unsigned char m2[4] = { 'm', 's', 'g', '2' };
+
+        set_small_be66(sk1, 0x101U);
+        set_small_be66(sk2, 0x202U);
+        CHECK(secp521r1_keypair_create(ctx, &kp1, sk1) == 1);
+        CHECK(secp521r1_keypair_create(ctx, &kp2, sk2) == 1);
+        CHECK(secp521r1_keypair_pub(ctx, &pk1, &kp1) == 1);
+        CHECK(secp521r1_keypair_pub(ctx, &pk2, &kp2) == 1);
+        pks[0] = &pk1; pks[1] = &pk2;
+        CHECK(secp521r1_musig_pubkey_agg(ctx, &agg_pk, &cache, pks, 2) == 1);
+
+        /* Overflow tweak (>= n) MUST fail without corrupting valid cache copies. */
+        cache_bad = cache;
+        memcpy(bad_tweak, bad_keys[1], 66);
+        CHECK(secp521r1_musig_pubkey_ec_tweak_add(ctx, &tweaked_pk, &cache_bad, bad_tweak) == 0);
+
+        /* Generate two valid sessions on different messages and verify cross-session rejection. */
+        memset(r1, 0x11, 32); memset(r2, 0x22, 32);
+        CHECK(secp521r1_musig_nonce_gen(ctx, &sn1, &pn1, r1, sk1, &pk1, m1, sizeof(m1), &cache) == 1);
+        CHECK(secp521r1_musig_nonce_gen(ctx, &sn2, &pn2, r2, sk2, &pk2, m1, sizeof(m1), &cache) == 1);
+        pns[0] = &pn1; pns[1] = &pn2;
+        CHECK(secp521r1_musig_nonce_agg(ctx, &aggn, pns, 2) == 1);
+        CHECK(secp521r1_musig_nonce_process(ctx, &sess, &aggn, m1, sizeof(m1), &cache, NULL) == 1);
+        CHECK(secp521r1_musig_nonce_process(ctx, &sess_other, &aggn, m2, sizeof(m2), &cache, NULL) == 1);
+        CHECK(secp521r1_musig_partial_sign(ctx, &psig1, &sn1, &kp1, &cache, &sess) == 1);
+        CHECK(secp521r1_musig_partial_sign(ctx, &psig2, &sn2, &kp2, &cache, &sess) == 1);
+        CHECK(secp521r1_musig_partial_sig_verify(ctx, &psig1, &pn1, &pk1, &cache, &sess) == 1);
+        /* Wrong pubnonce, wrong signer pk, wrong session, and tampered partial sig MUST fail! */
+        CHECK(secp521r1_musig_partial_sig_verify(ctx, &psig1, &pn2, &pk1, &cache, &sess) == 0);
+        CHECK(secp521r1_musig_partial_sig_verify(ctx, &psig1, &pn1, &pk2, &cache, &sess) == 0);
+        CHECK(secp521r1_musig_partial_sig_verify(ctx, &psig1, &pn1, &pk1, &cache, &sess_other) == 0);
+        CHECK(secp521r1_musig_partial_sig_serialize(ctx, ps_ser, &psig1) == 1);
+        ps_ser[65] ^= 0x01;
+        CHECK(secp521r1_musig_partial_sig_parse(ctx, &psig_bad, ps_ser) == 1);
+        CHECK(secp521r1_musig_partial_sig_verify(ctx, &psig_bad, &pn1, &pk1, &cache, &sess) == 0);
+
+        /* Adaptor adapt: s = z + t == 0 (mod n) is valid in Schnorr (0 <= s < n),
+         * while overflowing z >= n or invalid adaptor secret MUST fail and zero out_sig! */
+        memset(zpresig, 0, sizeof(zpresig));
+        memcpy(zpresig + 66, sk1, 66);
+        memcpy(neg_z, sk1, 66);
+        CHECK(secp521r1_ec_seckey_negate(ctx, neg_z) == 1);
+        memset(out_sig, 0x77, sizeof(out_sig));
+        CHECK(secp521r1_adaptor_adapt(ctx, out_sig, zpresig, neg_z) == 1);
+        {
+            unsigned char z132[132];
+            memset(z132, 0, sizeof(z132));
+            CHECK(memcmp(out_sig + 66, z132, 66) == 0);
+            /* Overflow z >= n must fail and zero out_sig */
+            memcpy(zpresig + 66, bad_keys[1], 66);
+            memset(out_sig, 0x77, sizeof(out_sig));
+            CHECK(secp521r1_adaptor_adapt(ctx, out_sig, zpresig, sk2) == 0);
+            CHECK(memcmp(out_sig, z132, 132) == 0);
+            /* Invalid adaptor secret (0) must fail and zero out_sig */
+            memcpy(zpresig + 66, sk1, 66);
+            memset(out_sig, 0x77, sizeof(out_sig));
+            CHECK(secp521r1_adaptor_adapt(ctx, out_sig, zpresig, bad_keys[0]) == 0);
+            CHECK(memcmp(out_sig, z132, 132) == 0);
+        }
     }
 
     printf("  Negative and boundary API checks PASSED.\n");
