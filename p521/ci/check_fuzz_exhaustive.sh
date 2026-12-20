@@ -26,6 +26,9 @@ make -C p521 CFLAGS="-O2 -DUSE_FORCE_WIDEMUL_INT64 -DP521_WINDOW_A=4 -DVERIFY -W
 make -C p521 clean
 make -C p521 CFLAGS="-O2 -DP521_WINDOW_A=2 -DVERIFY -Werror -Wframe-larger-than=5120" build/secp521r1.o
 make -C p521 CFLAGS="-O2 -DP521_WINDOW_A=2 -DVERIFY -Werror" check-tests
+make -C p521 clean
+make -C p521 CFLAGS="-O2 -DUSE_FORCE_WIDEMUL_INT64 -DP521_WINDOW_A=2 -DVERIFY -Werror -Wframe-larger-than=5120" build/secp521r1.o
+make -C p521 CFLAGS="-O2 -DUSE_FORCE_WIDEMUL_INT64 -DP521_WINDOW_A=2 -DVERIFY -Werror" check-tests
 
 echo "=== [4/5] Standalone ASan/UBSan fuzzer (halt_on_error=1) ==="
 make -C p521 clean

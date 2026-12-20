@@ -2,7 +2,8 @@
 """Report GCC line and branch coverage for production p521/src files via gcov.
 
 Adapted from tools/check-coverage.py in earonesty/libsecp521r1
-(Copyright (c) Erik Aronesty, MIT license).
+(Copyright (c) 2026 Erik Aronesty, MIT license; see
+p521/LICENSES/earonesty-libsecp521r1-MIT.txt).
 """
 
 import argparse
@@ -65,8 +66,10 @@ def main():
         for report in reports:
             with gzip.open(report, "rt", encoding="utf-8") as fh:
                 data = json.load(fh)
+            cwd_base = Path(data.get("current_working_directory", ".")).resolve()
             for f in data.get("files", []):
-                p = Path(f["file"]).resolve()
+                raw_p = Path(f["file"])
+                p = raw_p.resolve() if raw_p.is_absolute() else (cwd_base / raw_p).resolve()
                 if not p.is_relative_to(src_root):
                     continue
                 rel = p.relative_to(src_root)

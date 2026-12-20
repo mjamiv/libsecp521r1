@@ -100,13 +100,40 @@ static int p521_sp_create_output_tweak(const secp521r1_context *ctx, p521_scalar
     p521_shake256_v4_finish(&st, hash_ser, 66);
     hash_ser[0] &= 0x01;
 
-    /* Declassify hash_ser (t_k) because it is immediately consumed by
-     * variable-time p521_eckey_pubkey_tweak_add. */
-    secp521r1_declassify(ctx, hash_ser, sizeof(hash_ser));
-
     p521_scalar_set_b66(t_k_scalar, hash_ser, &overflow);
     secp256k1_memclear_explicit(hash_ser, sizeof(hash_ser));
-    return (int)(!p521_scalar_is_zero(t_k_scalar)) & (int)(!overflow);
+    {
+        int valid = (int)(!p521_scalar_is_zero(t_k_scalar)) & (int)(!overflow);
+        secp521r1_declassify(ctx, &valid, sizeof(valid));
+        return valid;
+    }
+}
+
+static int p521_sp_pubkey_tweak_add_ct(const secp521r1_context *ctx, p521_ge *ge, const p521_scalar *tweak) {
+    p521_gej pt;
+    int is_inf;
+
+    if (p521_ecmult_gen_context_is_built(&ctx->ecmult_gen_ctx)) {
+        p521_ecmult_gen(&ctx->ecmult_gen_ctx, &pt, tweak);
+    } else {
+        p521_ecmult_const_blinded(&pt, &p521_ge_const_g, tweak, &ctx->ecmult_const_blind);
+    }
+    p521_gej_add_ge(&pt, &pt, ge);
+    is_inf = p521_gej_is_infinity(&pt);
+    secp521r1_declassify(ctx, &is_inf, sizeof(is_inf));
+    if (is_inf) {
+        p521_gej_clear(&pt);
+        return 0;
+    }
+    p521_ge_set_gej(ge, &pt);
+    p521_gej_clear(&pt);
+    /* Normalize (x, y) canonically mod p = 2^521 - 1 in constant time BEFORE
+     * declassifying P_k = B_spend + t_k*G, so downstream variable-time labeled
+     * scan operations never depend on non-canonical limbs from secret Z. */
+    p521_fe_normalize(&ge->x);
+    p521_fe_normalize(&ge->y);
+    secp521r1_declassify(ctx, ge, sizeof(*ge));
+    return 1;
 }
 
 static int p521_sp_create_output_pubkey(const secp521r1_context *ctx, secp521r1_pubkey *output_pubkey, const unsigned char *shared_secret66, const secp521r1_pubkey *spend_pubkey, uint32_t k) {
@@ -122,7 +149,7 @@ static int p521_sp_create_output_pubkey(const secp521r1_context *ctx, secp521r1_
         p521_ge_clear(&output_ge);
         return 0;
     }
-    if (!p521_eckey_pubkey_tweak_add(&output_ge, &t_k_scalar)) {
+    if (!p521_sp_pubkey_tweak_add_ct(ctx, &output_ge, &t_k_scalar)) {
         p521_scalar_clear(&t_k_scalar);
         p521_ge_clear(&output_ge);
         return 0;
@@ -624,7 +651,7 @@ int secp521r1_silentpayments_recipient_scan_outputs(
             p521_sp_clear_found_outputs(found_outputs, k);
             return 0;
         }
-        if (!p521_eckey_pubkey_tweak_add(&unlabeled_output_ge, &t_k_scalar)) {
+        if (!p521_sp_pubkey_tweak_add_ct(ctx, &unlabeled_output_ge, &t_k_scalar)) {
             p521_sp_scan_iter_clear(&t_k_scalar, &unlabeled_output_pk, &unlabeled_output_ge,
                                     &unlabeled_output_negated_ge, &label_ge, label_candidates_gej);
             secp256k1_memclear_explicit(shared_secret, sizeof(shared_secret));

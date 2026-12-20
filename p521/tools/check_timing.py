@@ -2,7 +2,8 @@
 """Collect or re-analyze fixed-versus-random Welch t-test timing traces.
 
 Adapted from tools/check-timing.py in earonesty/libsecp521r1
-(Copyright (c) Erik Aronesty, MIT license).
+(Copyright (c) 2026 Erik Aronesty, MIT license; see
+p521/LICENSES/earonesty-libsecp521r1-MIT.txt).
 """
 
 import argparse

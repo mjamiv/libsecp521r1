@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Exhaustively verify the incomplete-addition prefix bounds for p521_ecmult_const.
+"""Analytically verify (via exact integer interval arithmetic) the
+incomplete-addition prefix bounds for p521_ecmult_const.
 
 Adapted from the interval-bound proof methodology in earonesty/libsecp521r1
-(tests/native_preconditions.c, Copyright (c) Erik Aronesty, MIT license),
-using exact Python arbitrary-precision integers and p521/tools/reference.py.
+(tests/native_preconditions.c, Copyright (c) 2026 Erik Aronesty, MIT license;
+see p521/LICENSES/earonesty-libsecp521r1-MIT.txt), using exact Python
+arbitrary-precision integers and p521/tools/reference.py.
+
+Also parses the actual tail cutoffs from p521/src/ecmult_const_impl.h so any
+drift between the C implementation and this proof fails immediately.
 
 Proves that before every unchecked (incomplete) mixed addition in
 p521_ecmult_const (521-bit unblinded Hamburg 5-bit schedule) and
@@ -18,6 +23,7 @@ doubling exceptions.
 """
 
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -121,13 +127,24 @@ def check_blinded_nonmod(bits=649, checked_tail=26):
     return unchecked_adds
 
 
+def parse_c_cutoffs():
+    src_path = os.path.join(HERE, "..", "src", "ecmult_const_impl.h")
+    text = open(src_path, encoding="utf-8").read()
+    m_unb = re.search(r"if\s*\(\s*group\s*>=\s*(\d+)\s*\)\s*\{\s*p521_gej_add_ge_incomplete", text)
+    m_bld = re.search(r"if\s*\(\s*row\s*>=\s*(\d+)\s*\)\s*\{\s*p521_gej_add_ge_incomplete", text)
+    assert m_unb is not None, "could not locate unblinded group cutoff in ecmult_const_impl.h"
+    assert m_bld is not None, "could not locate blinded row cutoff in ecmult_const_impl.h"
+    return int(m_unb.group(1)), int(m_bld.group(1))
+
+
 def main():
-    u1 = check_unblinded_hamburg(groups=105, checked_tail=1)
-    u2 = check_blinded_nonmod(bits=649, checked_tail=26)
+    unb_tail, bld_tail = parse_c_cutoffs()
+    u1 = check_unblinded_hamburg(groups=105, checked_tail=unb_tail)
+    u2 = check_blinded_nonmod(bits=649, checked_tail=bld_tail)
     print(
         f"verify_ecmult_const_bounds: OK "
-        f"(521-bit unblinded: {u1}/104 unchecked adds proven; "
-        f"649-bit blinded: {u2}/129 unchecked adds proven; "
+        f"(521-bit unblinded cutoff group>={unb_tail}: {u1}/104 unchecked adds proven; "
+        f"649-bit blinded cutoff row>={bld_tail}: {u2}/129 unchecked adds proven; "
         f"31 < |A| < n - 31 verified against exact P-521 order n)"
     )
 

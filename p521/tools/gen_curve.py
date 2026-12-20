@@ -84,6 +84,19 @@ def check_bounds():
     assert c_hi < (1 << 64)
     # Resulting t1 <= (2^58 - 1) + c_hi must satisfy magnitude 1 (<= 2*(2^58 - 1))
     assert ((1 << 58) - 1) + c_hi <= 2 * ((1 << 58) - 1)
+    # Also check 64-bit direct squaring accumulator bound at MUL_MAG = 8 (45 products)
+    carry_sq = 0
+    for k in range(9):
+        col_sq = carry_sq
+        for i in range(9):
+            for j in range(i, 9):
+                if (i + j) % 9 != k:
+                    continue
+                wrapped = (i + j) >= 9
+                mult = (2 if wrapped else 1) * (1 if i == j else 2)
+                col_sq += mult * a64[i] * a64[j]
+        assert col_sq < (1 << 128), f"64-bit sqr col {k} overflow: {col_sq.bit_length()} bits"
+        carry_sq = col_sq >> (57 if k == 8 else 58)
     # Also check neg/add uint64_t limb bound at MAX_MAG = 32 (negate allows m <= 31 -> 2*(m+1) = 64)
     assert 2 * MAX_MAG * ((1 << 58) - 1) < (1 << 64)
 
@@ -108,6 +121,9 @@ def check_bounds():
     d29 = [m29 + pack_carry] + [m29] * 16 + [m28]
     xs29 = [d29[i] + d29[i + 9] for i in range(9)]
     assert max(xs29) < (1 << 32)
+    # Check 32-bit sqr9 doubled-term shift (x[i] << 1) fits in uint32_t for both halves and sums
+    assert (max(d29) << 1) < (1 << 32)
+    assert (max(xs29) << 1) < (1 << 32)
     lo29 = [0] * 18
     hi29 = [0] * 18
     sm29 = [0] * 18
@@ -256,12 +272,13 @@ def emit_mul64():
     for native __int128 and int128_struct.
 
     The 4+5 Karatsuba split for P-521 9x58 field multiplication is adapted from
-    earonesty/libsecp521r1 (Copyright (c) Erik Aronesty, MIT license).
+    earonesty/libsecp521r1 (Copyright (c) 2026 Erik Aronesty, MIT license;
+    see p521/LICENSES/earonesty-libsecp521r1-MIT.txt).
     """
     out = []
     # ---- Native __int128 path ----
     out.append("/* 4+5 Karatsuba field multiplication schedule adapted from earonesty/libsecp521r1")
-    out.append(" * (Copyright (c) Erik Aronesty, MIT license).")
+    out.append(" * (Copyright (c) 2026 Erik Aronesty, MIT license; see p521/LICENSES/earonesty-libsecp521r1-MIT.txt).")
     out.append(" * Invariant: at contractual max input magnitude 8 (limbs <= 16*M, top <= 16*MTOP),")
     out.append(" * Karatsuba sum digits stay < 2^63, cross-product columns stay < 2^128, and")
     out.append(" * folded accumulator rows stay <= 93.75% of 2^128. Re-verified in check_bounds(). */")
@@ -458,11 +475,13 @@ def emit_mul32():
     for 32-bit INT64 fallback, with streaming 21x25 <-> 18x29 conversion.
 
     The 18x29 9+9 Karatsuba schedule is adapted from earonesty/libsecp521r1
-    (Copyright (c) Erik Aronesty, MIT license).
+    (Copyright (c) 2026 Erik Aronesty, MIT license;
+    see p521/LICENSES/earonesty-libsecp521r1-MIT.txt).
     """
     out = [
         "/* 18x29 9+9 Karatsuba field multiplication and squaring adapted from",
-        " * earonesty/libsecp521r1 (Copyright (c) Erik Aronesty, MIT license). */",
+        " * earonesty/libsecp521r1 (Copyright (c) 2026 Erik Aronesty, MIT license;",
+        " * see p521/LICENSES/earonesty-libsecp521r1-MIT.txt). */",
         "static SECP256K1_INLINE void p521_fe32_pack29(uint32_t d[18], const uint32_t a[21]) {",
         "    uint64_t acc = 0;",
     ]

@@ -221,6 +221,44 @@ int main(void) {
         CHECK(p521_gej_is_infinity(&r_ant));
     }
 
+    /* Deterministic blinded ecmult_const edge-case test: q in {0, 1, 2, n-2, n-1}
+     * tested against both extreme 128-bit multipliers b = 2^127 (even) and
+     * b = 2^128 - 1 (odd), exercising both parities and q = 0 -> infinity. */
+    {
+        p521_scalar edge_q[5];
+        p521_ecmult_const_blind blinds[2];
+        int qi, bi;
+
+        p521_scalar_set_int(&edge_q[0], 0);
+        p521_scalar_set_int(&edge_q[1], 1);
+        p521_scalar_set_int(&edge_q[2], 2);
+        p521_scalar_negate(&edge_q[3], &edge_q[2]); /* n - 2 (odd) */
+        p521_scalar_negate(&edge_q[4], &edge_q[1]); /* n - 1 (even) */
+
+        p521_ecmult_const_blind_init(&blinds[0]);
+        blinds[0].scalar_blind[3] = 0x80000000UL; /* exact 2^127 (even) */
+        p521_fe_set_int(&blinds[0].z_blind, 7);
+        blinds[0].enabled = 1;
+
+        p521_ecmult_const_blind_init(&blinds[1]);
+        blinds[1].scalar_blind[0] = 0xffffffffUL;
+        blinds[1].scalar_blind[1] = 0xffffffffUL;
+        blinds[1].scalar_blind[2] = 0xffffffffUL;
+        blinds[1].scalar_blind[3] = 0xffffffffUL; /* exact 2^128 - 1 (odd) */
+        p521_fe_set_int(&blinds[1].z_blind, 11);
+        blinds[1].enabled = 1;
+
+        for (qi = 0; qi < 5; qi++) {
+            p521_gej ref_r;
+            p521_ecmult_const(&ref_r, &p521_ge_const_g, &edge_q[qi]);
+            for (bi = 0; bi < 2; bi++) {
+                p521_gej got_r;
+                p521_ecmult_const_blinded(&got_r, &p521_ge_const_g, &edge_q[qi], &blinds[bi]);
+                CHECK(p521_gej_eq_var(&got_r, &ref_r));
+            }
+        }
+    }
+
     /* Check all pairwise additions 0 <= i, j <= 64 with i + j <= 64 via CT Brier-Joye & madd-2007-bl. */
     for (i = 0; i <= 64; i++) {
         for (j = 0; j <= 64 - i; j++) {

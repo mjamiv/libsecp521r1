@@ -1,7 +1,8 @@
 /***********************************************************************
  * Copyright (c) 2026 libsecp521r1 contributors                        *
  * Statistical timing sample collector adapted from                    *
- * earonesty/libsecp521r1 (Copyright (c) Erik Aronesty, MIT license).  *
+ * earonesty/libsecp521r1 (Copyright (c) 2026 Erik Aronesty, MIT       *
+ * license; see p521/LICENSES/earonesty-libsecp521r1-MIT.txt).         *
  * Distributed under the MIT software license, see the accompanying    *
  * file COPYING or https://www.opensource.org/licenses/mit-license.php.*
  ***********************************************************************/

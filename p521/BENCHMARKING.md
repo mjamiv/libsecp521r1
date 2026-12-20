@@ -70,7 +70,8 @@ work alongside upstream `bitcoin-core/secp256k1` and Roasbeef's
 
 1. **Mersenne $p = 2^{521} - 1$ Karatsuba field arithmetic (`9×58` 4+5 Karatsuba /
    `21×25`→`18×29` 9+9 Karatsuba, adapted from
-   [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1)):**
+   [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1),
+   MIT license — see [`LICENSES/earonesty-libsecp521r1-MIT.txt`](LICENSES/earonesty-libsecp521r1-MIT.txt)):**
    Wraparound reduction shifts by `1` bit (`2^522 ≡ 2 (mod p)`), cutting 64-bit
    field multiplication from 81 to 66 limb products (`-8%` native `__int128`,
    `-29%` `int128_struct`), 32-bit portable multiplication from 441 to 243
@@ -90,7 +91,8 @@ work alongside upstream `bitcoin-core/secp256k1` and Roasbeef's
    multiples tables for Schnorr (`pre_R` and `pre_P`), ECDSA (`p521_ecmult`),
    and variable-base constant-time `p521_ecmult_const` (paired with a
    machine-proven `madd-2007-bl` incomplete-addition prefix adapted from
-   [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1)).
+   [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1),
+   MIT license — see [`LICENSES/earonesty-libsecp521r1-MIT.txt`](LICENSES/earonesty-libsecp521r1-MIT.txt)).
 
 ## Doing it by hand
 

@@ -169,7 +169,7 @@ secp521r1_context *secp521r1_context_preallocated_create(void *prealloc, unsigne
     ret->error_callback = default_error_callback;
     ret->declassify = !!(flags & SECP521R1_FLAGS_BIT_CONTEXT_DECLASSIFY);
     p521_ecmult_gen_context_build(&ret->ecmult_gen_ctx);
-    p521_ecmult_const_blind_clear(&ret->ecmult_const_blind);
+    p521_ecmult_const_blind_init(&ret->ecmult_const_blind);
     return ret;
 }
 
@@ -732,29 +732,37 @@ int secp521r1_ec_seckey_tweak_mul(const secp521r1_context *ctx, unsigned char *s
 int secp521r1_ec_pubkey_tweak_mul(const secp521r1_context *ctx, secp521r1_pubkey *pubkey, const unsigned char *tweak66) {
     p521_ge p;
     p521_scalar factor;
-    int ret = 0;
-    int overflow = 0;
+    int valid_tweak;
     VERIFY_CHECK(ctx != NULL);
     ARG_CHECK(pubkey != NULL);
     ARG_CHECK(tweak66 != NULL);
 
-    p521_scalar_set_b66(&factor, tweak66, &overflow);
-    ret = !overflow && secp521r1_pubkey_load(ctx, &p, pubkey);
-    memset(pubkey, 0, sizeof(*pubkey));
-    if (ret) {
-        if (p521_eckey_pubkey_tweak_mul(&p, &factor, &ctx->ecmult_const_blind)) {
-            secp521r1_pubkey_save(pubkey, &p);
-        } else {
-            ret = 0;
-        }
+    if (!secp521r1_pubkey_load(ctx, &p, pubkey)) {
+        memset(pubkey, 0, sizeof(*pubkey));
+        return 0;
     }
+    memset(pubkey, 0, sizeof(*pubkey));
+    /* Branch-free in tweak66: substitute factor = 1 on zero/overflow so
+     * p521_ecmult_const_blinded always runs on a valid non-zero scalar, then
+     * conditionally zero the serialized output via volatile-guarded memczero. */
+    valid_tweak = p521_scalar_set_b66_seckey(&factor, tweak66);
+    p521_scalar_cmov(&factor, &p521_scalar_one, !valid_tweak);
+    p521_eckey_pubkey_tweak_mul(&p, &factor, &ctx->ecmult_const_blind);
+    secp521r1_pubkey_save(pubkey, &p);
+    secp256k1_memczero(pubkey->data, sizeof(pubkey->data), !valid_tweak);
+    p521_ge_clear(&p);
     p521_scalar_clear(&factor);
-    return ret;
+    return valid_tweak;
 }
 
 static void p521_ecmult_const_blind_set(p521_ecmult_const_blind *b, const unsigned char *seed32) {
     if (seed32 == NULL) {
         p521_ecmult_const_blind_clear(b);
+        /* Explicitly mark the entire zeroed struct defined so VERIFY + checkmem
+         * builds do not treat post-memclear poison as uninitialized when reading
+         * b->enabled or cloning the context via *ret = *ctx. */
+        SECP256K1_CHECKMEM_DEFINE(b, sizeof(*b));
+        b->enabled = 0;
         return;
     }
     {

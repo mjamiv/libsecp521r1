@@ -156,7 +156,9 @@ static void test_wycheproof_ecdsa_p1363(const secp521r1_context *ctx) {
 }
 
 /* 1c. Deterministic ECDSA nonce-retry and s == 0 edge-case test
- * (adapted from tests/sign_retry.c in earonesty/libsecp521r1, MIT license). */
+ * (adapted from tests/sign_retry.c in earonesty/libsecp521r1,
+ * Copyright (c) 2026 Erik Aronesty, MIT license; see
+ * p521/LICENSES/earonesty-libsecp521r1-MIT.txt). */
 typedef struct {
     unsigned char candidates[6][66];
     unsigned int first;
@@ -180,6 +182,9 @@ static int retry_nonce_cb(unsigned char *nonce66, const unsigned char *msg64,
     return 1;
 }
 
+/* ECDSA nonce-retry test (including forced s == 0 retry); methodology inspired
+ * by earonesty/libsecp521r1 (Copyright (c) 2026 Erik Aronesty, MIT license;
+ * see p521/LICENSES/earonesty-libsecp521r1-MIT.txt). */
 static void test_ecdsa_nonce_retry(const secp521r1_context *ctx) {
     retry_nonce_fixture fx;
     unsigned char d_zero_s[66], msg1[64], c_exp[132], c_got[132], z133[133];
@@ -673,6 +678,19 @@ static void test_silentpayments(const secp521r1_context *ctx) {
     CHECK(secp521r1_silentpayments_recipient_scan_outputs(ctx, fos, &n_found, tx_outs, 2, scan_sk, &ps, &spend_pk, sp_test_lookup, &lcache) == 1);
     CHECK(n_found == 2);
     CHECK(fo0.found_with_label == 0 && fo1.found_with_label == 1);
+
+    /* Also verify secp521r1_context_static fallback path (ecmult_const_blinded
+     * when ecmult_gen_ctx is not built) matches bit-for-bit. */
+    {
+        secp521r1_silentpayments_found_output sfo0, sfo1;
+        secp521r1_silentpayments_found_output *sfos[2];
+        uint32_t sn_found = 0;
+        sfos[0] = &sfo0; sfos[1] = &sfo1;
+        CHECK(secp521r1_silentpayments_recipient_scan_outputs(secp521r1_context_static, sfos, &sn_found, tx_outs, 2, scan_sk, &ps, &spend_pk, sp_test_lookup, &lcache) == 1);
+        CHECK(sn_found == 2);
+        CHECK(memcmp(&sfo0, &fo0, sizeof(fo0)) == 0);
+        CHECK(memcmp(&sfo1, &fo1, sizeof(fo1)) == 0);
+    }
 
     /* Verify spending keys match both found outputs! */
     {

@@ -61,8 +61,9 @@ static void p521_fe_impl_normalize(p521_fe *r) {
     VERIFY_CHECK((t8 >> 58) == 0);
 
     /* T >= p = 2^521 - 1 iff (t8 >> 57) != 0 OR (t8 == TOPM && m == M).
-     * Pure bit-arithmetic + volatile reload (defense against Clang branch synthesis,
-     * inspired by earonesty/libsecp521r1). */
+     * Pure bit-arithmetic + volatile reload (defense against Clang branch synthesis;
+     * adapted from earonesty/libsecp521r1, Copyright (c) 2026 Erik Aronesty, MIT
+     * license; see p521/LICENSES/earonesty-libsecp521r1-MIT.txt). */
     {
         volatile uint64_t vx = (t8 + ((m + 1ULL) >> 58)) >> 57;
         x = vx;

@@ -38,6 +38,14 @@
 #define P521_CONST_BITS (P521_CONST_GROUPS * P521_CONST_GROUP_SIZE)
 #define P521_CONST_TABLE_SIZE (1 << (P521_CONST_GROUP_SIZE - 1))
 
+#if defined(__GNUC__) || defined(__clang__)
+#  define P521_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#  define P521_NOINLINE __declspec(noinline)
+#else
+#  define P521_NOINLINE
+#endif
+
 static void p521_ecmult_const_table_get(p521_ge *r, const p521_ge *pre, unsigned int bits) {
     unsigned int m;
     volatile unsigned int negative = (bits >> (P521_CONST_GROUP_SIZE - 1)) ^ 1U;
@@ -57,15 +65,21 @@ static void p521_ecmult_const_table_get(p521_ge *r, const p521_ge *pre, unsigned
     p521_fe_clear(&neg_y);
 }
 
+static void p521_ecmult_const_blind_init(p521_ecmult_const_blind *b) {
+    memset(b, 0, sizeof(*b));
+    b->enabled = 0;
+}
+
 static void p521_ecmult_const_blind_clear(p521_ecmult_const_blind *b) {
     secp256k1_memclear_explicit(b, sizeof(*b));
 }
 
 #if !defined(EXHAUSTIVE_TEST_ORDER)
-static void p521_ecmult_const_blinded_loop(p521_gej *r, const p521_ge *pre, const p521_ge *a, const p521_scalar *q, const p521_ecmult_const_blind *blind) {
+static P521_NOINLINE void p521_ecmult_const_blinded_loop(p521_gej *r, const p521_ge *pre, const p521_ge *a, const p521_scalar *q, const p521_ecmult_const_blind *blind) {
     /* 128-bit scalar blinding (k' = q + b*n, 649 bits) + projective
      * coordinate rescaling, adapted from earonesty/libsecp521r1
-     * (Copyright (c) Erik Aronesty, MIT license).
+     * (Copyright (c) 2026 Erik Aronesty, MIT license; see
+     * p521/LICENSES/earonesty-libsecp521r1-MIT.txt).
      * Non-modular signed-odd 5-bit recoding over 130 windows (650 bits):
      * rows 128..26 (103 adds) satisfy 31 < A < n - 31 (verified by
      * p521/tools/verify_ecmult_const_bounds.py), so madd-2007-bl cannot
@@ -153,7 +167,7 @@ static void p521_ecmult_const_blinded_loop(p521_gej *r, const p521_ge *pre, cons
 }
 #endif
 
-static void p521_ecmult_const_unblinded_loop(p521_gej *r, const p521_ge *pre, const p521_scalar *q) {
+static P521_NOINLINE void p521_ecmult_const_unblinded_loop(p521_gej *r, const p521_ge *pre, const p521_scalar *q) {
     p521_scalar k_off, s;
     p521_ge tmp;
     int group, i;
@@ -173,7 +187,8 @@ static void p521_ecmult_const_unblinded_loop(p521_gej *r, const p521_ge *pre, co
 
     /* Process groups from MSB down to LSB.
      * Incomplete-addition prefix technique adapted from earonesty/libsecp521r1
-     * (Copyright (c) Erik Aronesty, MIT license): for 521-bit P-521 order n,
+     * (Copyright (c) 2026 Erik Aronesty, MIT license; see
+     * p521/LICENSES/earonesty-libsecp521r1-MIT.txt): for 521-bit P-521 order n,
      * groups 103..1 satisfy 31 < |A| < n - 31 (verified by
      * p521/tools/verify_ecmult_const_bounds.py), so madd-2007-bl cannot hit
      * infinity or doubling exceptions; group 0 uses full exception-safe add. */
@@ -206,7 +221,7 @@ static void p521_ecmult_const_unblinded_loop(p521_gej *r, const p521_ge *pre, co
     p521_ge_clear(&tmp);
 }
 
-static void p521_ecmult_const_build_table(p521_ge *pre, const p521_ge *a) {
+static P521_NOINLINE void p521_ecmult_const_build_table(p521_ge *pre, const p521_ge *a) {
     p521_fe zr[P521_CONST_TABLE_SIZE];
     p521_fe globalz, zinv;
 

@@ -53,8 +53,9 @@ static void p521_fe_impl_normalize(p521_fe *r) {
     }
 
     VERIFY_CHECK((t[20] >> 22) == 0);
-    /* Pure bit-arithmetic + volatile reload (defense against Clang branch synthesis,
-     * inspired by earonesty/libsecp521r1). */
+    /* Pure bit-arithmetic + volatile reload (defense against Clang branch synthesis;
+     * adapted from earonesty/libsecp521r1, Copyright (c) 2026 Erik Aronesty, MIT
+     * license; see p521/LICENSES/earonesty-libsecp521r1-MIT.txt). */
     {
         volatile uint32_t vx = (t[20] + ((m + 1UL) >> 25)) >> 21;
         x = vx;

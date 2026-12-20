@@ -4,7 +4,8 @@
 
 #if defined(SECP256K1_WIDEMUL_INT64)
 /* 18x29 9+9 Karatsuba field multiplication and squaring adapted from
- * earonesty/libsecp521r1 (Copyright (c) Erik Aronesty, MIT license). */
+ * earonesty/libsecp521r1 (Copyright (c) 2026 Erik Aronesty, MIT license;
+ * see p521/LICENSES/earonesty-libsecp521r1-MIT.txt). */
 static SECP256K1_INLINE void p521_fe32_pack29(uint32_t d[18], const uint32_t a[21]) {
     uint64_t acc = 0;
     acc = (uint64_t)a[0];
@@ -198,7 +199,7 @@ static void p521_fe_sqr_inner(uint32_t *r, const uint32_t *a) {
 }
 #else
 /* 4+5 Karatsuba field multiplication schedule adapted from earonesty/libsecp521r1
- * (Copyright (c) Erik Aronesty, MIT license).
+ * (Copyright (c) 2026 Erik Aronesty, MIT license; see p521/LICENSES/earonesty-libsecp521r1-MIT.txt).
  * Invariant: at contractual max input magnitude 8 (limbs <= 16*M, top <= 16*MTOP),
  * Karatsuba sum digits stay < 2^63, cross-product columns stay < 2^128, and
  * folded accumulator rows stay <= 93.75% of 2^128. Re-verified in check_bounds(). */

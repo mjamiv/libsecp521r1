@@ -73,9 +73,11 @@ All 10 public C89/C++ headers live in `p521/include/`:
   Brier–Joye unified $a = -3$ group addition, blinded signed-digit `11×6×8` comb
   (`ecmult_gen`), and Hamburg 5-bit signed-digit `ecmult_const` with proven
   incomplete-addition prefix (`tools/verify_ecmult_const_bounds.py`) plus
-  128-bit scalar (`k + b·n`) and projective coordinate blinding when the context
-  is randomized — verified under Valgrind `ctime_tests` and statistical Welch
-  *t*-tests (`make check-timing`).
+  per-context 128-bit scalar (`k + b·n`) and projective coordinate blinding when
+  the context is randomized via `secp521r1_context_randomize()` (re-randomize
+  periodically for trace-to-trace variation against multi-trace DPA averaging) —
+  verified under Valgrind `ctime_tests` and statistical Welch *t*-tests
+  (`make check-timing`).
 - **Zero floating-point / strict C89:** Compiles cleanly with `-std=c89
   -pedantic-errors -mgeneral-regs-only -Wall -Wextra -Werror`.
 - **Explicit stack scrubbing:** Secret temporaries and one-shot MuSig2
@@ -105,21 +107,23 @@ See [BENCHMARKING.md](BENCHMARKING.md) for performance details and
 `secp521r1_context_preallocated_*` API).
 
 The table below reports **per-function compiled stack frames** (`gcc -O2
--Wstack-usage` on x86-64) for both the 64-bit `9×58` and portable 32-bit
-`21×25` (`-DUSE_FORCE_WIDEMUL_INT64`) field backends, alongside estimated
-**peak call-chain stack depth** (including callees):
+-fstack-usage` on x86-64, release build; `-DVERIFY` adds ~0.25 KB, e.g.
+`2.75 KB` / `3.07 KB` for `p521_ecmult_const_blinded`) for both the 64-bit
+`9×58` and portable 32-bit `21×25` (`-DUSE_FORCE_WIDEMUL_INT64`) field backends,
+alongside estimated **peak call-chain stack depth** (including callees):
 
 | Function / Call Chain | `9×58` (`W_A=6`) | `9×58` (`W_A=4`) | `21×25` (`W_A=6`) | `21×25` (`W_A=4`) |
 |---|---:|---:|---:|---:|
 | `p521_ecmult_verify_antipa` (frame) | `9.7 KB` | `4.9 KB`* | `10.9 KB` | `5.3 KB`* |
 | `p521_ecmult` (frame) | `5.7 KB` | `3.0 KB` | `6.3 KB` | `3.2 KB` |
-| `p521_ecmult_const` (frame) | `4.4 KB` | `4.4 KB` | `5.0 KB` | `5.0 KB` |
+| `p521_ecmult_const_blinded` (frame / +`build_table`) | `2.5 / 4.3 KB` | `2.5 / 4.3 KB` | `2.8 / 4.9 KB` | `2.8 / 4.9 KB` |
 | `p521_ecmult_multi_simple_var` (frame) | `1.2 KB` | `1.2 KB` | `1.1 KB` | `1.1 KB` |
 | **Peak chain: Schnorr verify** (`verify` → `antipa` → `coz`) | `~12.6 KB` | `~6.2 KB` | `~14.0 KB` | `~6.8 KB` |
 | **Peak chain: MuSig2 keyagg** (`pubkey_agg` → `simple_var` → `ecmult`) | `~8.4 KB` | `~5.7 KB` | `~8.9 KB` | `~5.9 KB` |
 | **Peak chain: ECDSA verify / recover** | `~7.3 KB` | `~4.6 KB` | `~8.1 KB` | `~5.0 KB` |
+| **Peak chain: ECDH / `ecmult_const_blinded`** (`blinded` → `build_table` → `coz`) | `~6.1 KB` | `~6.1 KB` | `~6.9 KB` | `~6.9 KB` |
 
-<sub>*At `-DP521_WINDOW_A=4`, GCC inlines `p521_ecmult_verify_antipa` into `p521_schnorr_verify_equation` (4.9 KB / 5.3 KB combined frame). `secp521r1_musig_pubkey_agg` passes `scratch = NULL` to `p521_ecmult_multi_var` (matching upstream `libsecp256k1`), using `p521_ecmult_multi_simple_var`. CI enforces `-Wframe-larger-than=6144` on `-DP521_WINDOW_A=4` (`9×58` and `21×25`) and `-Wframe-larger-than=5120` on `-DP521_WINDOW_A=2`.</sub>
+<sub>*At `-DP521_WINDOW_A=4`, GCC inlines `p521_ecmult_verify_antipa` into `p521_schnorr_verify_equation` (4.9 KB / 5.3 KB combined frame). `p521_ecmult_const_blinded` keeps `p521_ecmult_const_build_table` and the scalar loops `noinline` so per-function frames stay well under `-Wframe-larger-than=5120` (while total call-chain depth through `coz_odd_multiples_build` is ~6.1 / 6.9 KB). `secp521r1_musig_pubkey_agg` passes `scratch = NULL` to `p521_ecmult_multi_var` (matching upstream `libsecp256k1`), using `p521_ecmult_multi_simple_var`. CI enforces `-Wframe-larger-than=6144` on `-DP521_WINDOW_A=4` (`9×58` and `21×25`) and `-Wframe-larger-than=5120` on `-DP521_WINDOW_A=2` (`9×58` and `21×25`).</sub>
 
 For constrained MCUs and hardware wallets (e.g., 16 KB thread stacks and tight
 flash budgets), compile with `-DP521_WINDOW_A=4` (valid range `2..6`; `2` cuts
@@ -160,7 +164,7 @@ of many contributors in the Bitcoin and cryptography communities:
   we studied and adapted here — in particular combining 2D Antipa Half-GCD
   verification with `madd-2007-bl` mixed addition, Co-Z `DBLU`/`ZADDU`
   odd-multiples table construction, and single batched Montgomery inversion.
-- **Erik Aronesty (`earonesty`, [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1), MIT license):**
+- **Erik Aronesty (`earonesty`, [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1), [MIT license](LICENSES/earonesty-libsecp521r1-MIT.txt)):**
   P-521 field multiplication, variable-base blinding, and verification
   methodology adapted here — specifically the 4+5 Karatsuba `9×58` and `18×29`
   9+9 Karatsuba field multiplication schedules (`gen_curve.py`), 128-bit scalar
