@@ -59,6 +59,7 @@
 
 struct secp521r1_context_struct {
     p521_ecmult_gen_context ecmult_gen_ctx;
+    p521_ecmult_const_blind ecmult_const_blind;
     secp256k1_callback illegal_callback;
     secp256k1_callback error_callback;
     int declassify;
@@ -70,6 +71,7 @@ static const secp521r1_context p521_context_static_ = {
 #else
     { {{0}}, {P521_FE_CONST_ZERO, P521_FE_CONST_ZERO, 0}, P521_FE_CONST_ZERO, 0 },
 #endif
+    { {0, 0, 0, 0}, P521_FE_CONST_ZERO, 0 },
     { secp256k1_default_illegal_callback_fn, 0 },
     { secp256k1_default_error_callback_fn, 0 },
     0
@@ -167,6 +169,7 @@ secp521r1_context *secp521r1_context_preallocated_create(void *prealloc, unsigne
     ret->error_callback = default_error_callback;
     ret->declassify = !!(flags & SECP521R1_FLAGS_BIT_CONTEXT_DECLASSIFY);
     p521_ecmult_gen_context_build(&ret->ecmult_gen_ctx);
+    p521_ecmult_const_blind_clear(&ret->ecmult_const_blind);
     return ret;
 }
 
@@ -209,6 +212,7 @@ void secp521r1_context_preallocated_destroy(secp521r1_context *ctx) {
     ARG_CHECK_VOID(ctx != secp521r1_context_static);
     if (ctx != NULL) {
         p521_ecmult_gen_context_clear(&ctx->ecmult_gen_ctx);
+        p521_ecmult_const_blind_clear(&ctx->ecmult_const_blind);
     }
 }
 
@@ -738,7 +742,7 @@ int secp521r1_ec_pubkey_tweak_mul(const secp521r1_context *ctx, secp521r1_pubkey
     ret = !overflow && secp521r1_pubkey_load(ctx, &p, pubkey);
     memset(pubkey, 0, sizeof(*pubkey));
     if (ret) {
-        if (p521_eckey_pubkey_tweak_mul(&p, &factor)) {
+        if (p521_eckey_pubkey_tweak_mul(&p, &factor, &ctx->ecmult_const_blind)) {
             secp521r1_pubkey_save(pubkey, &p);
         } else {
             ret = 0;
@@ -748,12 +752,44 @@ int secp521r1_ec_pubkey_tweak_mul(const secp521r1_context *ctx, secp521r1_pubkey
     return ret;
 }
 
+static void p521_ecmult_const_blind_set(p521_ecmult_const_blind *b, const unsigned char *seed32) {
+    if (seed32 == NULL) {
+        p521_ecmult_const_blind_clear(b);
+        return;
+    }
+    {
+        p521_shake256 st;
+        unsigned char buf[82];
+        int i;
+
+        p521_shake256_v4_init(&st, "ctx/ecmult-const-blind", 22, sizeof(buf));
+        p521_shake256_v4_write_frame(&st, seed32, 32);
+        p521_shake256_v4_finish(&st, buf, sizeof(buf));
+
+        for (i = 0; i < 4; i++) {
+            b->scalar_blind[i] = ((uint32_t)buf[4 * i]) |
+                                 ((uint32_t)buf[4 * i + 1] << 8) |
+                                 ((uint32_t)buf[4 * i + 2] << 16) |
+                                 ((uint32_t)buf[4 * i + 3] << 24);
+        }
+        /* Force bit 127 so every multiplier has exact 128-bit width [2^127, 2^128 - 1]. */
+        b->scalar_blind[3] |= 0x80000000UL;
+
+        p521_fe_set_bytes_mod(&b->z_blind, buf + 16);
+        p521_fe_normalize(&b->z_blind);
+        p521_fe_cmov(&b->z_blind, &p521_fe_one, p521_fe_is_zero(&b->z_blind));
+        b->enabled = 1;
+        secp256k1_memclear_explicit(buf, sizeof(buf));
+    }
+}
+
 int secp521r1_context_randomize(secp521r1_context *ctx, const unsigned char *seed32) {
     VERIFY_CHECK(ctx != NULL);
     ARG_CHECK(ctx != secp521r1_context_static);
     if (p521_ecmult_gen_context_is_built(&ctx->ecmult_gen_ctx)) {
         p521_ecmult_gen_blind(&ctx->ecmult_gen_ctx, seed32);
     }
+    p521_ecmult_const_blind_set(&ctx->ecmult_const_blind, seed32);
     return 1;
 }
 

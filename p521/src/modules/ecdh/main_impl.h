@@ -68,7 +68,7 @@ int secp521r1_ecdh(const secp521r1_context *ctx, unsigned char *output, const se
     overflow |= p521_scalar_is_zero(&s);
     p521_scalar_cmov(&s, &p521_scalar_one, overflow);
 
-    p521_ecmult_const(&res, &pt, &s);
+    p521_ecmult_const_blinded(&res, &pt, &s, &ctx->ecmult_const_blind);
     p521_ge_set_gej(&pt, &res);
 
     p521_fe_normalize(&pt.x);

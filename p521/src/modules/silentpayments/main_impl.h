@@ -66,14 +66,14 @@ static int p521_sp_calculate_input_hash_scalar(p521_scalar *input_hash_scalar, c
 }
 
 /** Compute packed66 ECDH shared secret in constant time. */
-static void p521_sp_create_shared_secret(unsigned char *shared_secret66, const p521_ge *public_component, const p521_scalar *secret_component) {
+static void p521_sp_create_shared_secret(const secp521r1_context *ctx, unsigned char *shared_secret66, const p521_ge *public_component, const p521_scalar *secret_component) {
     p521_gej ss_j;
     p521_ge ss;
 
     VERIFY_CHECK(!p521_ge_is_infinity(public_component));
     VERIFY_CHECK(!p521_scalar_is_zero(secret_component));
 
-    p521_ecmult_const(&ss_j, public_component, secret_component);
+    p521_ecmult_const_blinded(&ss_j, public_component, secret_component, &ctx->ecmult_const_blind);
     p521_ge_set_gej(&ss, &ss_j);
 
     /* Constant-time packed66 serialization: bit 7 of byte 0 = y-parity,
@@ -265,7 +265,7 @@ int secp521r1_silentpayments_sender_create_outputs(
                 p521_sp_clear_generated_outputs(generated_outputs, n_recipients);
                 return 0;
             }
-            p521_sp_create_shared_secret(shared_secret, &pk, &seckey_sum_scalar);
+            p521_sp_create_shared_secret(ctx, shared_secret, &pk, &seckey_sum_scalar);
             k = 0;
         }
         if (k >= SECP521R1_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT) {
@@ -601,7 +601,7 @@ int secp521r1_silentpayments_recipient_scan_outputs(
         return 0;
     }
 
-    p521_sp_create_shared_secret(shared_secret, &prevouts_pubkey_sum_ge, &scan_key_scalar);
+    p521_sp_create_shared_secret(ctx, shared_secret, &prevouts_pubkey_sum_ge, &scan_key_scalar);
     p521_scalar_clear(&scan_key_scalar);
 
     k_max = (n_tx_outputs < (size_t)SECP521R1_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT)

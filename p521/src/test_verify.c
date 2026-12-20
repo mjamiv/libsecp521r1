@@ -1071,6 +1071,57 @@ static void test_negative_and_boundary_apis(secp521r1_context *ctx) {
             CHECK(secp521r1_adaptor_adapt(ctx, out_sig, zpresig, bad_keys[0]) == 0);
             CHECK(memcmp(out_sig, z132, 132) == 0);
         }
+        /* Variable-base 128-bit scalar + projective blinding invariance checks:
+         * ECDH, EllSq XDH, and pubkey_tweak_mul MUST produce bit-for-bit identical
+         * results on unblinded (seed=NULL) vs multiple distinct random seeds,
+         * across boundary odd/even scalars (1, 2, n-2, n-1, and sk). */
+        {
+            secp521r1_context *ctx_plain = secp521r1_context_create(SECP521R1_CONTEXT_NONE);
+            unsigned char edge_scalars[5][66];
+            unsigned char sd[32], ref_sh[32], cur_sh[32], ell_a[132], ell_b[132], aux32[32];
+            unsigned char ref_xdh[32], cur_xdh[32];
+            size_t si, seed_i;
+
+            CHECK(ctx_plain != NULL);
+            set_small_be66(edge_scalars[0], 1U);
+            set_small_be66(edge_scalars[1], 2U);
+            memcpy(edge_scalars[2], bad_keys[1], 66); /* n */
+            edge_scalars[2][65] -= 1; /* n - 1 (even) */
+            memcpy(edge_scalars[3], bad_keys[1], 66);
+            edge_scalars[3][65] -= 2; /* n - 2 (odd) */
+            memcpy(edge_scalars[4], sk, 66);
+
+            memset(aux32, 0x55, sizeof(aux32));
+            CHECK(secp521r1_ellsq_create(ctx_plain, ell_a, sk1, aux32) == 1);
+            CHECK(secp521r1_ellsq_create(ctx_plain, ell_b, sk2, aux32) == 1);
+
+            for (si = 0; si < 5; si++) {
+                secp521r1_pubkey ref_tw = pk, cur_tw;
+                CHECK(secp521r1_ecdh(ctx_plain, ref_sh, &pk, edge_scalars[si], NULL, NULL) == 1);
+                CHECK(secp521r1_ellsq_xdh(ctx_plain, ref_xdh, ell_a, ell_b, edge_scalars[si], 0, NULL, NULL) == 1);
+                CHECK(secp521r1_ec_pubkey_tweak_mul(ctx_plain, &ref_tw, edge_scalars[si]) == 1);
+
+                for (seed_i = 0; seed_i < 3; seed_i++) {
+                    memset(sd, (int)(0x11 + seed_i * 0x41), sizeof(sd));
+                    CHECK(secp521r1_context_randomize(ctx, sd) == 1);
+                    CHECK(secp521r1_ecdh(ctx, cur_sh, &pk, edge_scalars[si], NULL, NULL) == 1);
+                    CHECK(memcmp(ref_sh, cur_sh, 32) == 0);
+                    CHECK(secp521r1_ellsq_xdh(ctx, cur_xdh, ell_a, ell_b, edge_scalars[si], 0, NULL, NULL) == 1);
+                    CHECK(memcmp(ref_xdh, cur_xdh, 32) == 0);
+                    cur_tw = pk;
+                    CHECK(secp521r1_ec_pubkey_tweak_mul(ctx, &cur_tw, edge_scalars[si]) == 1);
+                    CHECK(secp521r1_ec_pubkey_cmp(ctx, &ref_tw, &cur_tw) == 0);
+                }
+            }
+            /* Re-randomizing with NULL clears blinding and still matches. */
+            CHECK(secp521r1_context_randomize(ctx, NULL) == 1);
+            CHECK(secp521r1_ecdh(ctx, cur_sh, &pk, edge_scalars[4], NULL, NULL) == 1);
+            CHECK(secp521r1_ecdh(ctx_plain, ref_sh, &pk, edge_scalars[4], NULL, NULL) == 1);
+            CHECK(memcmp(ref_sh, cur_sh, 32) == 0);
+            memset(sd, 0x37, sizeof(sd));
+            CHECK(secp521r1_context_randomize(ctx, sd) == 1);
+            secp521r1_context_destroy(ctx_plain);
+        }
     }
 
     printf("  Negative and boundary API checks PASSED.\n");

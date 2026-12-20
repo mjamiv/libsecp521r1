@@ -433,7 +433,7 @@ int secp521r1_ellsq_xdh(
     p521_scalar_cmov(&s, &p521_scalar_one, !valid);
 
     /* Compute shared point in constant time and extract canonical X coordinate. */
-    p521_ecmult_const(&shared_j, &remote, &s);
+    p521_ecmult_const_blinded(&shared_j, &remote, &s, &ctx->ecmult_const_blind);
     p521_ge_set_gej(&shared, &shared_j);
     p521_fe_normalize(&shared.x);
     p521_fe_get_bytes(sx, &shared.x);
