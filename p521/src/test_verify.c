@@ -25,6 +25,7 @@
 #include "secp521r1_ellsq.h"
 
 #include "testdata/wycheproof_ecdsa.h"
+#include "testdata/wycheproof_ecdsa_p1363.h"
 #include "testdata/wycheproof_ecdh.h"
 #include "testdata/roasbeef_vectors.h"
 
@@ -105,6 +106,148 @@ static void test_wycheproof_ecdsa(const secp521r1_context *ctx) {
     }
     printf("  Wycheproof ECDSA SHA-512: %d valid (%d high-s normalized), %d invalid PASSED.\n",
            n_valid, n_highs, n_invalid);
+}
+
+/* 1b. Wycheproof P-521 ECDSA SHA-512 P1363 compact (all 318 vectors). */
+static void test_wycheproof_ecdsa_p1363(const secp521r1_context *ctx) {
+    size_t i;
+    size_t n = sizeof(p521_wp_p1363_vecs) / sizeof(p521_wp_p1363_vecs[0]);
+    int n_valid = 0, n_invalid = 0, n_highs = 0;
+
+    for (i = 0; i < n; i++) {
+        const p521_wp_p1363_vec *v = &p521_wp_p1363_vecs[i];
+        secp521r1_pubkey pk;
+        secp521r1_ecdsa_signature sig, norm;
+        unsigned char msg_hash[64], ser132[132];
+        int parsed, was_high, verified;
+
+        CHECK(secp521r1_ec_pubkey_parse(ctx, &pk, &p521_wp_p1363_pubs[v->pub_idx * 133U], 133) == 1);
+        CHECK(secp521r1_sha512(ctx, msg_hash, &p521_wp_p1363_msgs[v->msg_off], v->msg_len) == 1);
+
+        if (v->sig_len != 132U) {
+            CHECK(v->valid == 0);
+            n_invalid++;
+            continue;
+        }
+        parsed = secp521r1_ecdsa_signature_parse_compact(ctx, &sig, &p521_wp_p1363_sigs[v->sig_off]);
+        if (!parsed) {
+            CHECK(v->valid == 0);
+            n_invalid++;
+            continue;
+        }
+        was_high = secp521r1_ecdsa_signature_normalize(ctx, &norm, &sig);
+        if (was_high) {
+            CHECK(secp521r1_ecdsa_verify(ctx, &sig, msg_hash, &pk) == 0);
+            n_highs++;
+        }
+        verified = secp521r1_ecdsa_verify(ctx, &norm, msg_hash, &pk);
+        if (v->valid) {
+            CHECK(verified == 1);
+            CHECK(secp521r1_ecdsa_signature_serialize_compact(ctx, ser132, &sig) == 1);
+            CHECK(memcmp(ser132, &p521_wp_p1363_sigs[v->sig_off], 132) == 0);
+            n_valid++;
+        } else {
+            CHECK(verified == 0);
+            n_invalid++;
+        }
+    }
+    printf("  Wycheproof ECDSA P1363 compact: %d valid (%d high-s normalized), %d invalid PASSED.\n",
+           n_valid, n_highs, n_invalid);
+}
+
+/* 1c. Deterministic ECDSA nonce-retry and s == 0 edge-case test
+ * (adapted from tests/sign_retry.c in earonesty/libsecp521r1, MIT license). */
+typedef struct {
+    unsigned char candidates[6][66];
+    unsigned int first;
+    unsigned int calls;
+    unsigned int stop_at;
+} retry_nonce_fixture;
+
+static int retry_nonce_cb(unsigned char *nonce66, const unsigned char *msg64,
+                          const unsigned char *key66, const unsigned char *algo16,
+                          void *data, unsigned int attempt) {
+    retry_nonce_fixture *f = (retry_nonce_fixture *)data;
+    (void)msg64; (void)key66; (void)algo16;
+    CHECK(attempt == f->calls);
+    f->calls++;
+    if (attempt == f->stop_at) {
+        memset(nonce66, 0xff, 66);
+        return 0;
+    }
+    CHECK(f->first + attempt < 6U);
+    memcpy(nonce66, f->candidates[f->first + attempt], 66);
+    return 1;
+}
+
+static void test_ecdsa_nonce_retry(const secp521r1_context *ctx) {
+    retry_nonce_fixture fx;
+    unsigned char d_zero_s[66], msg1[64], c_exp[132], c_got[132], z133[133];
+    secp521r1_pubkey pk, rec_pk;
+    secp521r1_ecdsa_signature sig_exp, sig_got;
+    secp521r1_ecdsa_recoverable_signature rsig_exp, rsig_got;
+    int recid_exp = -1, recid_got = -1;
+
+    /* For msg = 1 and k = 1, r = x(G) mod n, so d = -x(G)^(-1) mod n forces
+     * r*d + 1 == 0 (mod n) -> exact s == 0, requiring a nonce retry. */
+    hex_to_bytes(d_zero_s,
+        "0165ab924292d7b69d02632a0b046dff9d7885efe248d11c926f24faa85eb5db"
+        "3f9bbfb34b744e0804eb17fb5f67f32cc13484845566a8f433a522e571201164ccac", 66);
+    memset(msg1, 0, sizeof(msg1));
+    msg1[63] = 1;
+    memset(z133, 0, sizeof(z133));
+
+    /* Candidate sequence: 0, 0xff^66, exact n, n+1, k=1 (forces s==0!), k=2 (valid). */
+    memset(fx.candidates[0], 0x00, 66);
+    memset(fx.candidates[1], 0xff, 66);
+    hex_to_bytes(fx.candidates[2],
+        "01ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        "fffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409", 66);
+    memcpy(fx.candidates[3], fx.candidates[2], 66);
+    fx.candidates[3][65] += 1;
+    set_small_be66(fx.candidates[4], 1U);
+    set_small_be66(fx.candidates[5], 2U);
+
+    CHECK(secp521r1_ec_pubkey_create(ctx, &pk, d_zero_s) == 1);
+
+    /* Direct k=2 reference signature and recoverable signature. */
+    fx.first = 5; fx.calls = 0; fx.stop_at = 6;
+    CHECK(secp521r1_ecdsa_sign(ctx, &sig_exp, msg1, d_zero_s, retry_nonce_cb, &fx) == 1);
+    CHECK(fx.calls == 1U);
+    fx.first = 5; fx.calls = 0; fx.stop_at = 6;
+    CHECK(secp521r1_ecdsa_sign_recoverable(ctx, &rsig_exp, msg1, d_zero_s, retry_nonce_cb, &fx) == 1);
+    CHECK(fx.calls == 1U);
+    CHECK(secp521r1_ecdsa_signature_serialize_compact(ctx, c_exp, &sig_exp) == 1);
+    CHECK(secp521r1_ecdsa_recoverable_signature_serialize_compact(ctx, c_got, &recid_exp, &rsig_exp) == 1);
+    CHECK(memcmp(c_exp, c_got, 132) == 0);
+
+    /* Full retry chain: 0 -> 0xff^66 -> n -> n+1 -> k=1 (s==0) -> k=2 (succeeds!). */
+    fx.first = 0; fx.calls = 0; fx.stop_at = 6;
+    CHECK(secp521r1_ecdsa_sign(ctx, &sig_got, msg1, d_zero_s, retry_nonce_cb, &fx) == 1);
+    CHECK(fx.calls == 6U);
+    CHECK(secp521r1_ecdsa_signature_serialize_compact(ctx, c_got, &sig_got) == 1);
+    CHECK(memcmp(c_exp, c_got, 132) == 0);
+    CHECK(secp521r1_ecdsa_verify(ctx, &sig_got, msg1, &pk) == 1);
+
+    fx.first = 0; fx.calls = 0; fx.stop_at = 6;
+    CHECK(secp521r1_ecdsa_sign_recoverable(ctx, &rsig_got, msg1, d_zero_s, retry_nonce_cb, &fx) == 1);
+    CHECK(fx.calls == 6U);
+    CHECK(secp521r1_ecdsa_recoverable_signature_serialize_compact(ctx, c_got, &recid_got, &rsig_got) == 1);
+    CHECK(recid_got == recid_exp && memcmp(c_exp, c_got, 132) == 0);
+    CHECK(secp521r1_ecdsa_recover(ctx, &rec_pk, &rsig_got, msg1) == 1);
+    CHECK(secp521r1_ec_pubkey_cmp(ctx, &rec_pk, &pk) == 0);
+
+    /* Nonce callback returning 0 after s==0 retry MUST fail and zero outputs. */
+    memset(&sig_got, 0x55, sizeof(sig_got));
+    memset(&rsig_got, 0x55, sizeof(rsig_got));
+    fx.first = 4; fx.calls = 0; fx.stop_at = 1;
+    CHECK(secp521r1_ecdsa_sign(ctx, &sig_got, msg1, d_zero_s, retry_nonce_cb, &fx) == 0);
+    CHECK(fx.calls == 2U && memcmp(sig_got.data, z133, 132) == 0);
+    fx.first = 4; fx.calls = 0; fx.stop_at = 1;
+    CHECK(secp521r1_ecdsa_sign_recoverable(ctx, &rsig_got, msg1, d_zero_s, retry_nonce_cb, &fx) == 0);
+    CHECK(fx.calls == 2U && memcmp(rsig_got.data, z133, 133) == 0);
+
+    printf("  ECDSA nonce-retry & s == 0 edge-case checks PASSED.\n");
 }
 
 static int ecdh_raw_x66_cb(unsigned char *out, const unsigned char *x66, const unsigned char *y66, void *data) {
@@ -1139,6 +1282,8 @@ int main(void) {
     CHECK(secp521r1_context_randomize(ctx, seed32) == 1);
 
     test_wycheproof_ecdsa(ctx);
+    test_wycheproof_ecdsa_p1363(ctx);
+    test_ecdsa_nonce_retry(ctx);
     test_wycheproof_ecdh(ctx);
     test_roasbeef_vectors(ctx);
     test_silentpayments(ctx);

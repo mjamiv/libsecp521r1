@@ -180,6 +180,22 @@ check: check-tests
 	python3 tools/check_headers.py --check-exports $(NM) $(B)/libsecp521r1.a
 	python3 tools/check_upstream_sync.py
 
+TIMING_SAMPLES ?= 2000
+$(B)/timing_samples: tools/timing_samples.c $(B)/libsecp521r1.a $(B)/.flags
+	$(CC) $(CFLAGS) $(CPPFLAGS) $(WARN) $(DEFS) -DSECP521R1_STATIC $(P521INC) tools/timing_samples.c $(B)/libsecp521r1.a $(LDFLAGS) -o $@
+
+check-timing: $(B)/timing_samples
+	python3 tools/check_timing.py run $(B)/timing_samples all --blinded --samples $(TIMING_SAMPLES)
+
+check-coverage: $(B)/.dir $(PRECOMPUTED_ECMULT_C)
+	rm -rf $(B)/cov && mkdir -p $(B)/cov
+	$(CC) -O0 -g --coverage $(CPPFLAGS) $(WARN) $(DEFS) $(P521INC) -c src/secp521r1.c -o $(B)/cov/secp521r1.o
+	$(CC) -O0 -g $(CPPFLAGS) $(WARN) $(DEFS) $(P521INC) -c $(PRECOMPUTED_ECMULT_C) -o $(B)/cov/precomputed_ecmult.o
+	$(CC) -O0 -g $(CPPFLAGS) $(WARN) $(DEFS) $(P521INC) -c src/precomputed_ecmult_gen.c -o $(B)/cov/precomputed_ecmult_gen.o
+	$(CC) -O0 -g --coverage $(CPPFLAGS) $(WARN) $(DEFS) -DSECP521R1_STATIC $(P521INC) src/test_verify.c $(B)/cov/secp521r1.o $(B)/cov/precomputed_ecmult.o $(B)/cov/precomputed_ecmult_gen.o $(LDFLAGS) -o $(B)/cov/test_verify
+	$(RUN_PREFIX)$(B)/cov/test_verify
+	python3 tools/check_coverage.py $(B)/cov/secp521r1.gcno
+
 bench: check-tests $(B)/verify_bench $(B)/fe_bench
 	$(RUN_PREFIX)$(B)/verify_bench
 	$(RUN_PREFIX)$(B)/fe_bench
@@ -187,4 +203,4 @@ bench: check-tests $(B)/verify_bench $(B)/fe_bench
 clean:
 	rm -rf $(B)
 
-.PHONY: all check check-tests check-ctime check-exhaustive-orders check-fuzz fuzz-libfuzzer bench precompute clean FORCE
+.PHONY: all check check-tests check-ctime check-exhaustive-orders check-fuzz fuzz-libfuzzer check-timing check-coverage bench precompute clean FORCE
