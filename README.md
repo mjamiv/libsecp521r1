@@ -2,9 +2,12 @@
 > `bitcoin-core/secp256k1` (unmodified under `src/` and `include/`) with a
 > high-assurance NIST P-521 (`secp521r1`) implementation under
 > [`p521/`](p521/README.md), building on **Roasbeef's**
-> [`libp521`](https://github.com/Roasbeef/libp521) `v4` `packed66` specification
-> and P-521 verification optimization techniques explored in **Jeff Gardner's**
-> [`erskingardner/p521-schnorr`](https://github.com/erskingardner/p521-schnorr)
+> [`libp521`](https://github.com/Roasbeef/libp521) `v4` `packed66` specification,
+> P-521 verification optimization techniques explored in **Jeff Gardner's**
+> [`erskingardner/p521-schnorr`](https://github.com/erskingardner/p521-schnorr),
+> and Karatsuba field schedules, variable-base blinding, incomplete-addition
+> prefix bounds, and timing/coverage methodology adapted from **Erik Aronesty's**
+> [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1)
 > (see [`p521/README.md#credits--acknowledgments`](p521/README.md#credits--acknowledgments)).
 > The `p521/` code has not yet undergone a formal external audit.
 > See [`SECURITY.md`](SECURITY.md) before reporting issues.

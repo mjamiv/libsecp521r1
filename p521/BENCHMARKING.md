@@ -68,10 +68,14 @@ inspired by and adapted from Jeff Gardner's
 work alongside upstream `bitcoin-core/secp256k1` and Roasbeef's
 [`Roasbeef/libp521`](https://github.com/Roasbeef/libp521) `packed66` format.
 
-1. **Mersenne $p = 2^{521} - 1$ field arithmetic (`9×58` / `21×25`):**
-   Wraparound reduction shifts by `1` bit (`2^522 ≡ 2 (mod p)`), making
-   squaring `1.5×` faster than multiplication (`19.97 ns` vs `30.22 ns`) and
-   square root purely 519 squarings with zero multiplications.
+1. **Mersenne $p = 2^{521} - 1$ Karatsuba field arithmetic (`9×58` 4+5 Karatsuba /
+   `21×25`→`18×29` 9+9 Karatsuba, adapted from
+   [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1)):**
+   Wraparound reduction shifts by `1` bit (`2^522 ≡ 2 (mod p)`), cutting 64-bit
+   field multiplication from 81 to 66 limb products (`-8%` native `__int128`,
+   `-29%` `int128_struct`), 32-bit portable multiplication from 441 to 243
+   products (`-12%` to `-15%` end-to-end), and square root to 519 squarings with
+   zero multiplications.
 2. **2D Antipa Half-GCD verification (`p521_scalar_half_gcd`):**
    Rewrites $R + eP - sG = \mathcal{O}$ into $vR \pm uP + (-vs)G = \mathcal{O}$
    with $|u|, v < 2^{261}$, cutting Jacobian doublings from 521 to **≤ 261**.
@@ -82,9 +86,11 @@ work alongside upstream `bitcoin-core/secp256k1` and Roasbeef's
 4. **Curve $a = -3$ Jacobian doubling (`3M + 5S`) + `madd-2007-bl` (`7M + 4S`)
    mixed addition:** Exploits P-521's $a = -3$ and $Z_2 = 1$ directly.
 5. **Affine Co-Z `DBLU` (`3M + 3S`) + Meloni Co-Z `ZADDU` (`4M + 2S`) odd
-   multiples tables + single batched Montgomery `fe_inv_var`:** Builds both
-   `pre_R` and `pre_P` (`WINDOW_A = 6`, 16 odd multiples each) with a single
-   field inversion per signature verification.
+   multiples tables + single batched Montgomery `fe_inv_var`:** Builds odd
+   multiples tables for Schnorr (`pre_R` and `pre_P`), ECDSA (`p521_ecmult`),
+   and variable-base constant-time `p521_ecmult_const` (paired with a
+   machine-proven `madd-2007-bl` incomplete-addition prefix adapted from
+   [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1)).
 
 ## Doing it by hand
 
@@ -92,6 +98,8 @@ work alongside upstream `bitcoin-core/secp256k1` and Roasbeef's
 make check                      # full test suite + header/export/sync checks
 make check-exhaustive-orders    # true EXHAUSTIVE_TEST_ORDER=7, 17, 61 (-DVERIFY)
 make check-fuzz                 # ASan/UBSan standalone fuzzing (8 harnesses)
+make check-timing               # Welch t-test statistical timing check (9 secret ops)
+make check-coverage             # GCC gcov production line & branch coverage
 make bench                      # tests, then verify_bench and fe_bench
 make bench CC=clang CFLAGS=-O3  # alternate compiler/flags (run `make clean` first)
 ./build/verify_bench 100 9      # more iterations and rounds

@@ -3,6 +3,8 @@
 #   make                       build libsecp521r1.a, tests, and benchmarks
 #   make check                 run every test (core, verify, exhaustive, link, headers, exports)
 #   make check-ctime           run constant-time tests under Valgrind
+#   make check-timing          run Welch t-test statistical timing checks (9 secret ops)
+#   make check-coverage        run GCC gcov production line & branch coverage report
 #   make check-exhaustive-orders  run true EXHAUSTIVE_TEST_ORDER={7,17,61} builds
 #   make check-fuzz            run standalone ASan/UBSan fuzzer (4000 inputs)
 #   make bench                 run tests, then apples-to-apples benchmarks vs secp256k1

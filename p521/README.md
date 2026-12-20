@@ -14,10 +14,13 @@ co-included together in the same C89 or C++ translation unit with zero symbol
 or macro collisions.
 
 > **Research / pre-audit code.** While validated against 542 Wycheproof P-521
-> ECDSA SHA-512 vectors, 662 Wycheproof P-521 ECDH vectors, RFC 6979 Appendix
-> A.2.7, all 57 Roasbeef `libp521/v4` `packed66` vectors, Valgrind constant-time
-> checks, ASan/UBSan fuzzers, and true `EXHAUSTIVE_TEST_ORDER` (7, 17, 61)
-> builds, this library has not yet undergone a formal external audit.
+> ECDSA SHA-512 DER vectors, 318 Wycheproof P-521 ECDSA P1363 compact vectors,
+> 662 Wycheproof P-521 ECDH vectors (1,522 Wycheproof vectors total), RFC 6979
+> Appendix A.2.7, deterministic `s == 0` ECDSA nonce-retry cases, all 57
+> Roasbeef `libp521/v4` `packed66` vectors, Valgrind constant-time checks,
+> Welch *t*-test statistical timing checks, ASan/UBSan fuzzers, and true
+> `EXHAUSTIVE_TEST_ORDER` (7, 17, 61) builds, this library has not yet undergone
+> a formal external audit.
 
 ## `packed66` Full `(x, y)` Public Keys (6 Reserved Zero Bits)
 
@@ -62,13 +65,17 @@ All 10 public C89/C++ headers live in `p521/include/`:
 - **Full 256-bit hash security:** Uses FIPS 202 **SHAKE256** (`libp521/v4`
   length-framed domain separation) and FIPS 180-4 **SHA-512** (ECDSA & RFC 6979),
   avoiding the 128-bit collision ceiling of SHA-256.
-- **Constant-time secret paths:** `9×58` (`uint128`) and `21×25` (`uint64`)
-  Mersenne fields, Bernstein–Yang `modinv64`/`modinv32` (`9×62` / `18×30`,
-  with machine-checked `b = 521` termination bounds in
-  [doc/safegcd_p521.md](doc/safegcd_p521.md)),
-  constant-time scalar arithmetic, Brier–Joye unified $a = -3$ group addition,
-  blinded signed-digit `11×6×8` comb (`ecmult_gen`), and Hamburg 5-bit signed-digit
-  `ecmult_const`, verified under Valgrind `ctime_tests`.
+- **Constant-time secret paths:** `9×58` (`uint128`, 4+5 Karatsuba) and `21×25`
+  (`uint64`, `18×29` 9+9 Karatsuba) Mersenne fields with pure bit-arithmetic
+  and `volatile` mask barriers, Bernstein–Yang `modinv64`/`modinv32` (`9×62` /
+  `18×30`, with machine-checked `b = 521` termination bounds in
+  [doc/safegcd_p521.md](doc/safegcd_p521.md)), constant-time scalar arithmetic,
+  Brier–Joye unified $a = -3$ group addition, blinded signed-digit `11×6×8` comb
+  (`ecmult_gen`), and Hamburg 5-bit signed-digit `ecmult_const` with proven
+  incomplete-addition prefix (`tools/verify_ecmult_const_bounds.py`) plus
+  128-bit scalar (`k + b·n`) and projective coordinate blinding when the context
+  is randomized — verified under Valgrind `ctime_tests` and statistical Welch
+  *t*-tests (`make check-timing`).
 - **Zero floating-point / strict C89:** Compiles cleanly with `-std=c89
   -pedantic-errors -mgeneral-regs-only -Wall -Wextra -Werror`.
 - **Explicit stack scrubbing:** Secret temporaries and one-shot MuSig2
@@ -78,12 +85,14 @@ All 10 public C89/C++ headers live in `p521/include/`:
 
 ```sh
 cd p521
-make check                    # core, Wycheproof (542+662), RFC 6979, Roasbeef (57), exhaustive, link, exports
+make check                    # core, Wycheproof (542+318+662), RFC 6979, Roasbeef (57), exhaustive, link, exports
 make check-exhaustive-orders  # true EXHAUSTIVE_TEST_ORDER={7,17,61} on genuine a=-3 curves over F_(2^521-1)
 make check-fuzz               # standalone ASan/UBSan fuzzer (4000 inputs across all 8 harnesses)
 make check-ctime              # Valgrind constant-time checks across core + all 8 modules
+make check-timing             # Dudect-style fixed-vs-random Welch t-test timing checks (9 secret ops)
+make check-coverage           # GCC gcov line & branch coverage report on production p521/src
 make bench                    # run tests, then apples-to-apples verify_bench & fe_bench vs libsecp256k1
-bash ci/check_repro.sh        # verify SHA-256 vectors + bit-for-bit generator & table reproducibility
+bash ci/check_repro.sh        # verify SHA-256 vectors, proofs, & bit-for-bit generator/table reproducibility
 ```
 
 See [BENCHMARKING.md](BENCHMARKING.md) for performance details and
@@ -151,6 +160,15 @@ of many contributors in the Bitcoin and cryptography communities:
   we studied and adapted here — in particular combining 2D Antipa Half-GCD
   verification with `madd-2007-bl` mixed addition, Co-Z `DBLU`/`ZADDU`
   odd-multiples table construction, and single batched Montgomery inversion.
+- **Erik Aronesty (`earonesty`, [`earonesty/libsecp521r1`](https://github.com/earonesty/libsecp521r1), MIT license):**
+  P-521 field multiplication, variable-base blinding, and verification
+  methodology adapted here — specifically the 4+5 Karatsuba `9×58` and `18×29`
+  9+9 Karatsuba field multiplication schedules (`gen_curve.py`), 128-bit scalar
+  (`k + b·n`) + projective blinding and proven incomplete-addition prefix bounds
+  for variable-base `ecmult_const` (`verify_ecmult_const_bounds.py`), compiler
+  mask-reload constant-time barriers, deterministic `s == 0` ECDSA nonce-retry
+  testing, Welch *t*-test statistical timing screening (`timing_samples.c` /
+  `check_timing.py`), and `gcov` JSON coverage reporting (`check_coverage.py`).
 - **`rbitcoin-org/libbkcurves` ([`rbitcoin-org/libbkcurves`](https://github.com/rbitcoin-org/libbkcurves)):**
   Shared dual-tree fork architecture, `UPSTREAM.md` blob-hash synchronization
   enforcement, true `EXHAUSTIVE_TEST_ORDER` methodology, and ephemeral GCP Spot
